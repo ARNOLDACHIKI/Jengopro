@@ -11,7 +11,10 @@ const navItems = [
   { label: 'Home', href: '/' },
   { label: 'Professionals', href: '/pros' },
   { label: 'Community', href: '/community' },
+  { label: 'Blog', href: '/blog' },
+  { label: 'Events', href: '/events' },
   { label: 'Pricing', href: '/pricing' },
+  { label: 'Dashboard', href: '/dashboard' },
 ]
 
 export function SiteHeader() {
@@ -37,7 +40,7 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
-  return <footer className="site-footer platform-footer"><div className="footer-top"><Link className="wordmark footer-brand" href="/"><span className="brand-mark"><Construction/></span><span>jengo<span className="brand-accent">pro</span><small>BUILD WITH CONFIDENCE</small></span></Link><p>Making every construction journey<br/>a little more certain.</p><div className="footer-links"><Link href="/pros">Find professionals</Link><Link href="/community">Community</Link><Link href="/pricing">Pricing</Link><Link href="/login">Sign in</Link><Link href="/admin">Admin preview</Link></div><div className="footer-mark"><img src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-q9YUxTqjhPtzG57Ih4mcFDWEiOGBMM.png" alt="ICDBO Data Analytics"/><span>INSIGHTS THAT MOVE US FORWARD</span></div></div><div className="footer-bottom"><span>© 2026 Jengopro. Built for better builds.</span><div><span>Privacy</span><span>Terms</span></div><span>Made for the people who build.</span></div></footer>
+  return <footer className="site-footer platform-footer"><div className="footer-top"><Link className="wordmark footer-brand" href="/"><span className="brand-mark"><Construction/></span><span>jengo<span className="brand-accent">pro</span><small>BUILD WITH CONFIDENCE</small></span></Link><p>Making every construction journey<br/>a little more certain.</p><div className="footer-links"><Link href="/pros">Find professionals</Link><Link href="/community">Community</Link><Link href="/blog">Blog</Link><Link href="/events">Events</Link><Link href="/dashboard">Dashboard</Link><Link href="/profile">Profile</Link><Link href="/settings">Settings</Link><Link href="/pricing">Pricing</Link><Link href="/login">Sign in</Link><Link href="/admin">Admin preview</Link></div><div className="footer-mark"><img src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-q9YUxTqjhPtzG57Ih4mcFDWEiOGBMM.png" alt="ICDBO Data Analytics"/><span>INSIGHTS THAT MOVE US FORWARD</span></div></div><div className="footer-bottom"><span>© 2026 Jengopro. Built for better builds.</span><div><span>Privacy</span><span>Terms</span></div><span>Made for the people who build.</span></div></footer>
 }
 
 function PageFrame({ children }: { children: ReactNode }) {

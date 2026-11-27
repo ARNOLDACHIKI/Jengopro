@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import './feature-pages.css'
 
 export const metadata: Metadata = {
   title: 'Jengopro — Build with confidence',
