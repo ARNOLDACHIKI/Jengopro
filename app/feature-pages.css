@@ -384,3 +384,25 @@
   .dashboard-account-page .checklist-item { min-height: 46px; font-size: 12px; }
   .dashboard-account-page .custom-check { width: 18px; height: 18px; flex-basis: 18px; }
 }
+
+.dashboard-reminder-banner { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; padding: 22px 26px; border: 1px solid #dfc991; border-radius: 14px; background: #f5e8c9; color: #332b1e; }
+.dashboard-reminder-icon { width: 48px; height: 48px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 12px; background: #e4d2a4; color: #5d4b20; }
+.dashboard-reminder-icon svg { width: 22px; height: 22px; }
+.dashboard-reminder-copy { min-width: 0; }
+.dashboard-reminder-kicker { color: #75612c; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.dashboard-reminder-copy h1 { margin: 6px 0 7px; font-size: clamp(22px, 2.3vw, 30px); line-height: 1.1; letter-spacing: -.045em; }
+.dashboard-reminder-copy p { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 0; color: #62563e; font-size: 13px; }
+.dashboard-reminder-copy p svg { width: 15px; height: 15px; color: #75612c; }
+.dashboard-reminder-action { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 11px 14px; border: 1px solid #cbb77f; border-radius: 8px; color: #332b1e; font-size: 12px; font-weight: 700; white-space: nowrap; transition: background-color .18s ease; }
+.dashboard-reminder-action:hover { background: #eadbb7; }
+.dashboard-reminder-action svg { width: 15px; height: 15px; }
+@media (max-width: 640px) {
+  .dashboard-reminder-banner { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; margin-bottom: 16px; padding: 15px; border-radius: 12px; }
+  .dashboard-reminder-icon { width: 40px; height: 40px; border-radius: 10px; }
+  .dashboard-reminder-icon svg { width: 19px; height: 19px; }
+  .dashboard-reminder-kicker { font-size: 9px; }
+  .dashboard-reminder-copy h1 { margin: 5px 0 6px; font-size: 20px; }
+  .dashboard-reminder-copy p { gap: 5px; font-size: 10px; line-height: 1.5; }
+  .dashboard-reminder-copy p svg { width: 13px; height: 13px; }
+  .dashboard-reminder-action { grid-column: 2; justify-self: start; margin-left: 0; padding: 8px 10px; font-size: 10px; }
+}
