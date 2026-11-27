@@ -127,6 +127,8 @@
 .account-sidebar-user small { color: var(--muted-foreground); font-size: 8px; }
 .account-sidebar > a { display: flex; align-items: center; gap: 9px; min-height: 39px; padding: 0 7px; color: var(--muted-foreground); font-size: 9px; }
 .account-sidebar > a:hover { background: var(--secondary); color: var(--foreground); }
+.account-sidebar > a[aria-current="page"] { background: color-mix(in srgb, var(--lime) 14%, var(--card)); color: var(--foreground); }
+.account-sidebar > a:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
 .account-sidebar > a svg:first-child { width: 15px; height: 15px; }
 .account-sidebar > a svg:last-child { width: 13px; height: 13px; margin-left: auto; }
 .account-nav-divider { height: 1px; margin: 8px 4px; background: var(--border); }
@@ -323,7 +325,7 @@ html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 .dashboard-account-page .account-sidebar-user strong { font-size: 13px; }
 .dashboard-account-page .account-sidebar-user small { font-size: 11px; }
 .dashboard-account-page .account-sidebar > a { min-height: 48px; padding: 0 12px; border-radius: 8px; font-size: 13px; transition: background .18s ease, color .18s ease; }
-.dashboard-account-page .account-sidebar > a[href="/dashboard"] { background: color-mix(in srgb, var(--lime) 14%, var(--card)); color: var(--foreground); }
+
 .dashboard-account-page .account-sidebar > a svg:first-child { width: 18px; height: 18px; }
 .dashboard-account-page .account-sidebar > a svg:last-child { width: 16px; height: 16px; }
 .dashboard-account-page .preview-account-label { margin: 14px 4px 2px; font-size: 9px; }
@@ -404,4 +406,49 @@ html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
   .dashboard-reminder-copy p { gap: 5px; font-size: 10px; line-height: 1.5; }
   .dashboard-reminder-copy p svg { width: 13px; height: 13px; }
   .dashboard-reminder-action { grid-column: 1; justify-self: start; margin-left: 0; padding: 8px 10px; font-size: 10px; }
+}
+
+.my-stories-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+.my-stories-toolbar h2 { margin: 7px 0 5px; font-size: 21px; letter-spacing: -.04em; }
+.my-stories-toolbar p { max-width: 560px; margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
+.my-stories-toolbar .button { flex: 0 0 auto; }
+.my-story-editor { display: flex; flex-direction: column; gap: 14px; }
+.my-story-editor .account-card-heading { margin-bottom: 0; }
+.my-story-editor .profile-form-grid { margin: 0; }
+.my-story-editor .story-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.my-story-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.my-story-filters button { min-height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font: inherit; font-size: 11px; cursor: pointer; }
+.my-story-filters button[aria-pressed="true"] { border-color: var(--foreground); background: var(--foreground); color: var(--background); }
+.my-story-search { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 0 12px; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); }
+.my-story-search svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.my-story-search input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 12px; }
+.my-story-list { display: flex; flex-direction: column; gap: 10px; }
+.my-story-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 18px; border: 1px solid var(--border); background: var(--card); }
+.my-story-card-copy { min-width: 0; }
+.my-story-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 10px; }
+.my-story-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 999px; background: var(--secondary); color: var(--muted-foreground); font-size: 9px; font-weight: 700; }
+.my-story-status.published { background: color-mix(in srgb, var(--lime) 22%, var(--card)); color: var(--foreground); }
+.my-story-card h3 { margin: 10px 0 6px; font-size: 16px; letter-spacing: -.03em; }
+.my-story-card p { max-width: 680px; margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.65; }
+.my-story-reading { margin-top: 10px; }
+.my-story-reading summary { width: fit-content; color: var(--foreground); font-size: 11px; font-weight: 700; cursor: pointer; }
+.my-story-reading p { margin-top: 8px; white-space: pre-line; }
+.my-story-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; }
+.my-story-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 10px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font: inherit; font-size: 10px; cursor: pointer; }
+.my-story-actions button:hover { background: var(--secondary); }
+.my-story-actions button svg { width: 13px; height: 13px; }
+.my-stories-empty { display: grid; justify-items: center; gap: 8px; padding: 34px 20px; text-align: center; }
+.my-stories-empty > svg { width: 23px; height: 23px; color: #929f28; }
+.my-stories-empty h3 { margin: 2px 0 0; font-size: 16px; }
+.my-stories-empty p { max-width: 420px; margin: 0 0 8px; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
+.my-stories-note { display: flex; align-items: flex-start; gap: 8px; color: var(--muted-foreground); font-size: 10px; line-height: 1.6; }
+.my-stories-note svg { width: 15px; height: 15px; flex: 0 0 auto; color: #929f28; }
+@media (max-width: 640px) {
+  .my-stories-toolbar { align-items: stretch; flex-direction: column; }
+  .my-stories-toolbar .button { align-self: flex-start; }
+  .my-story-card { flex-direction: column; }
+  .my-story-actions { width: 100%; }
+  .my-story-actions button { flex: 1; }
+  .my-story-editor .profile-form-grid { grid-template-columns: 1fr; }
+  .my-story-editor .profile-form-grid .form-span { grid-column: auto; }
 }
