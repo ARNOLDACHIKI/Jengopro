@@ -47,7 +47,7 @@ export default function JengoproHome() {
 
   return (
     <main className="site-shell">
-      <div className="announcement"><span className="announcement-dot" /> Building better starts here <span className="announcement-divider">/</span> Meet your construction community <ArrowRight aria-hidden="true" /></div>
+      <div className="announcement">Building better starts here <span className="announcement-divider">/</span> Meet your construction community <ArrowRight aria-hidden="true" /></div>
       <header className="site-header">
         <a className="wordmark" href="#home" aria-label="Jengopro home"><span className="brand-mark"><Construction aria-hidden="true" /></span><span>jengo<span className="brand-accent">pro</span><small>BUILD WITH CONFIDENCE</small></span></a>
         <nav className={mobileMenu ? 'main-nav nav-open' : 'main-nav'} aria-label="Main navigation">
