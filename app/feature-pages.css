@@ -316,7 +316,8 @@
 .dashboard-account-page .account-page-heading h1 { margin: 12px 0 10px; font-size: clamp(42px, 3.4vw, 52px); line-height: 1.02; letter-spacing: -.065em; }
 .dashboard-account-page .account-page-heading > p { font-size: 14px; }
 .dashboard-account-page .account-layout { grid-template-columns: minmax(240px, 270px) minmax(0, 1fr); gap: 20px; }
-.dashboard-account-page .account-sidebar { position: sticky; top: 20px; gap: 2px; padding: 18px; border-radius: 12px; }
+.dashboard-account-page .account-sidebar { position: sticky; top: 20px; gap: 2px; padding: 18px; border-radius: 12px; background: #e7edc9; }
+html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 .dashboard-account-page .account-sidebar-user { gap: 12px; padding: 4px 3px 18px; margin-bottom: 8px; }
 .dashboard-account-page .account-avatar { width: 42px; height: 42px; font-size: 12px; }
 .dashboard-account-page .account-sidebar-user strong { font-size: 13px; }
