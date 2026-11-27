@@ -172,8 +172,8 @@
 .checklist-item.complete > span:last-child { color: var(--muted-foreground); text-decoration: line-through; }
 .checklist-card .text-action { margin-top: 14px; }
 .activity-row { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
-.activity-dot { width: 7px; height: 7px; flex: 0 0 auto; margin-top: 4px; border-radius: 50%; background: #a9ba32; }
-.activity-dot.muted { background: #cf9a6a; }
+.activity-dot,
+.activity-dot.muted { display: none; }
 .activity-row strong { font-size: 9px; }
 .activity-row p { margin: 4px 0; color: var(--muted-foreground); font-size: 8px; line-height: 1.5; }
 .activity-row small { color: var(--muted-foreground); font-size: 7px; }
@@ -387,23 +387,21 @@ html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 }
 
 .dashboard-reminder-banner { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; padding: 22px 26px; border: 1px solid #42443d; border-radius: 14px; background: #272923; color: #f6f5ef; }
-.dashboard-reminder-icon { width: 48px; height: 48px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(255,255,255,.09); color: #d8e565; }
-.dashboard-reminder-icon svg { width: 22px; height: 22px; }
+.dashboard-reminder-icon { display: none; }
 .dashboard-reminder-copy { min-width: 0; }
 .dashboard-reminder-kicker { color: #d8e565; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
 .dashboard-reminder-copy h1 { margin: 6px 0 7px; font-size: clamp(22px, 2.3vw, 30px); line-height: 1.1; letter-spacing: -.045em; }
 .dashboard-reminder-copy p { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 0; color: #d0d0c8; font-size: 13px; }
-.dashboard-reminder-copy p svg { width: 15px; height: 15px; color: #d8e565; }
+.dashboard-reminder-copy p svg { display: none; }
 .dashboard-reminder-action { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 11px 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; color: #f6f5ef; font-size: 12px; font-weight: 700; white-space: nowrap; transition: background-color .18s ease, border-color .18s ease; }
 .dashboard-reminder-action:hover { border-color: rgba(255,255,255,.65); background: rgba(255,255,255,.1); }
 .dashboard-reminder-action svg { width: 15px; height: 15px; }
 @media (max-width: 640px) {
-  .dashboard-reminder-banner { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; margin-bottom: 16px; padding: 15px; border-radius: 12px; }
-  .dashboard-reminder-icon { width: 40px; height: 40px; border-radius: 10px; }
-  .dashboard-reminder-icon svg { width: 19px; height: 19px; }
+  .dashboard-reminder-banner { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; padding: 15px; border-radius: 12px; }
+
   .dashboard-reminder-kicker { font-size: 9px; }
   .dashboard-reminder-copy h1 { margin: 5px 0 6px; font-size: 20px; }
   .dashboard-reminder-copy p { gap: 5px; font-size: 10px; line-height: 1.5; }
   .dashboard-reminder-copy p svg { width: 13px; height: 13px; }
-  .dashboard-reminder-action { grid-column: 2; justify-self: start; margin-left: 0; padding: 8px 10px; font-size: 10px; }
+  .dashboard-reminder-action { grid-column: 1; justify-self: start; margin-left: 0; padding: 8px 10px; font-size: 10px; }
 }
