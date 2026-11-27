@@ -166,8 +166,8 @@
 .account-shortcuts > a svg { width: 14px; height: 14px; color: #929f28; }
 .account-preview-note { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 8px; line-height: 1.5; }
 .account-preview-note svg { flex: 0 0 auto; color: #929f28; }
-.dashboard-mobile-topbar, .dashboard-mobile-greeting, .dashboard-bottom-nav, .dashboard-project-image, .mobile-issue-card, .mobile-site-issue-link { display: none; }
-.dashboard-project-image { width: 100%; height: 154px; object-fit: cover; }
+.dashboard-mobile-topbar, .dashboard-mobile-greeting, .dashboard-bottom-nav, .mobile-issue-card, .mobile-site-issue-link { display: none; }
+.dashboard-project-image { display: block; width: 100%; height: 154px; object-fit: cover; }
 .mobile-issue-trigger { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); text-align: left; cursor: pointer; }
 .mobile-issue-icon { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; background: color-mix(in srgb,var(--lime) 35%,var(--card)); color: #65700f; }
 .mobile-issue-icon svg { width: 17px; height: 17px; }
