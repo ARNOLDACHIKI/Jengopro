@@ -101,7 +101,7 @@
 .account-page { min-height: 700px; max-width: 1600px; margin: 0 auto; padding: 58px clamp(28px, 5.5vw, 96px) 82px; }
 .dashboard-account-page { width: 100%; max-width: none; min-height: calc(100vh - 80px); padding-inline: clamp(32px, 7vw, 120px); }
 .dashboard-account-page .account-page-heading { margin-bottom: 34px; }
-.dashboard-account-page .account-layout { grid-template-columns: minmax(230px, 280px) minmax(0, 1fr); gap: clamp(22px, 2.4vw, 40px); }
+.dashboard-account-page .account-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .dashboard-account-page .account-main { gap: 20px; }
 .dashboard-account-page .dashboard-welcome { min-height: 170px; padding: clamp(26px, 3vw, 44px); }
 .dashboard-account-page .dashboard-stats { gap: 14px; }
@@ -287,6 +287,9 @@
   .dashboard-mobile-mark svg { width: 15px; height: 15px; }
   .dashboard-notifications { width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: transparent; color: var(--foreground); cursor: pointer; }
   .dashboard-notifications svg { width: 17px; height: 17px; }
+  .dashboard-mobile-actions { display: flex; align-items: center; gap: 6px; }
+  .dashboard-mobile-actions .account-menu summary { width: 34px; height: 34px; font-size: 10px; }
+  .dashboard-mobile-actions .account-menu-dropdown { right: 0; }
   .dashboard-account-page { max-width: 500px; min-height: 0; margin: 0 auto; padding: 16px 20px 104px; }
   .dashboard-account-page .account-page-heading, .dashboard-account-page .account-sidebar { display: none; }
   .dashboard-account-page .account-layout { display: block; }
@@ -319,7 +322,7 @@ html.dark .dashboard-site-shell > .platform-header { background: #2a3a0a; }
 .dashboard-account-page .account-page-heading { margin-bottom: 28px; }
 .dashboard-account-page .account-page-heading h1 { margin: 12px 0 10px; font-size: clamp(42px, 3.4vw, 52px); line-height: 1.02; letter-spacing: -.065em; }
 .dashboard-account-page .account-page-heading > p { font-size: 14px; }
-.dashboard-account-page .account-layout { grid-template-columns: minmax(240px, 270px) minmax(0, 1fr); gap: 20px; }
+.dashboard-account-page .account-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .dashboard-account-page .account-sidebar { position: sticky; top: 20px; gap: 2px; padding: 18px; border-radius: 12px; background: #e7edc9; }
 html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 .dashboard-account-page .account-sidebar-user { gap: 12px; padding: 4px 3px 18px; margin-bottom: 8px; }
@@ -366,13 +369,13 @@ html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 .dashboard-account-page .custom-check { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 4px; }
 .dashboard-account-page .custom-check svg { width: 14px; height: 14px; }
 .dashboard-account-page .checklist-card .text-action { font-size: 13px; }
-.dashboard-account-page .dashboard-bottom-grid { gap: 16px; }
+.dashboard-account-page .dashboard-bottom-grid { display: none; }
 @media (min-width: 1500px) {
   .dashboard-account-page .dashboard-columns { grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr); }
 }
 @media (max-width: 1100px) and (min-width: 641px) {
   .dashboard-account-page { padding-inline: 24px; }
-  .dashboard-account-page .account-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 18px; }
+  .dashboard-account-page .account-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .dashboard-account-page .dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1040px) and (min-width: 641px) {
@@ -391,20 +394,15 @@ html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 }
 
 
-.dashboard-reminder-banner { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; padding: 22px 26px; border: 1px solid #c5d29b; border-radius: 14px; background: #e7edc9; color: #2a3a0a; }
-html.dark .dashboard-reminder-banner { border-color: #52651f; background: #2a3a0a; color: #f4f3eb; }
+.dashboard-reminder-banner { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; padding: 22px 26px; border: 1px solid #41443b; border-radius: 0; background: #2b2e29; color: #f4f3eb; }
 .dashboard-reminder-icon { display: none; }
 .dashboard-reminder-copy { min-width: 0; }
-.dashboard-reminder-kicker { color: #586b13; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
-html.dark .dashboard-reminder-kicker { color: #d8e565; }
+.dashboard-reminder-kicker { color: var(--lime); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
 .dashboard-reminder-copy h1 { margin: 6px 0 7px; font-size: clamp(22px, 2.3vw, 30px); line-height: 1.1; letter-spacing: -.045em; }
-.dashboard-reminder-copy p { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 0; color: #58604b; font-size: 13px; }
-html.dark .dashboard-reminder-copy p { color: #d0d0c8; }
+.dashboard-reminder-copy p { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 0; color: #d0d0c8; font-size: 13px; }
 .dashboard-reminder-copy p svg { display: none; }
-.dashboard-reminder-action { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 11px 14px; border: 1px solid rgba(42,58,10,.45); border-radius: 8px; color: #2a3a0a; font-size: 12px; font-weight: 700; white-space: nowrap; transition: background-color .18s ease, border-color .18s ease; }
-html.dark .dashboard-reminder-action { border-color: rgba(255,255,255,.35); color: #f6f5ef; }
-.dashboard-reminder-action:hover { border-color: rgba(42,58,10,.7); background: rgba(42,58,10,.08); }
-html.dark .dashboard-reminder-action:hover { border-color: rgba(255,255,255,.65); background: rgba(255,255,255,.1); }
+.dashboard-reminder-action { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 11px 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; color: #f6f5ef; font-size: 12px; font-weight: 700; white-space: nowrap; transition: background-color .18s ease, border-color .18s ease; }
+.dashboard-reminder-action:hover { border-color: rgba(255,255,255,.65); background: rgba(255,255,255,.1); }
 .dashboard-reminder-action svg { width: 15px; height: 15px; }
 @media (max-width: 640px) {
   .dashboard-reminder-banner { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; padding: 15px; border-radius: 12px; }
