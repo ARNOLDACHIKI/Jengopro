@@ -309,3 +309,78 @@
   .dashboard-bottom-nav a[aria-current="page"] { color: #839019; }
   .dashboard-bottom-nav svg { width: 16px; height: 16px; }
 }
+
+.dashboard-site-shell { overflow: visible; }
+.dashboard-account-page { width: 100%; max-width: 1600px; min-height: calc(100vh - 117px); margin: 0 auto; padding: 40px clamp(24px, 3vw, 48px) 64px; }
+.dashboard-account-page .account-page-heading { margin-bottom: 28px; }
+.dashboard-account-page .account-page-heading h1 { margin: 12px 0 10px; font-size: clamp(42px, 3.4vw, 52px); line-height: 1.02; letter-spacing: -.065em; }
+.dashboard-account-page .account-page-heading > p { font-size: 14px; }
+.dashboard-account-page .account-layout { grid-template-columns: minmax(240px, 270px) minmax(0, 1fr); gap: 20px; }
+.dashboard-account-page .account-sidebar { position: sticky; top: 20px; gap: 2px; padding: 18px; border-radius: 12px; }
+.dashboard-account-page .account-sidebar-user { gap: 12px; padding: 4px 3px 18px; margin-bottom: 8px; }
+.dashboard-account-page .account-avatar { width: 42px; height: 42px; font-size: 12px; }
+.dashboard-account-page .account-sidebar-user strong { font-size: 13px; }
+.dashboard-account-page .account-sidebar-user small { font-size: 11px; }
+.dashboard-account-page .account-sidebar > a { min-height: 48px; padding: 0 12px; border-radius: 8px; font-size: 13px; transition: background .18s ease, color .18s ease; }
+.dashboard-account-page .account-sidebar > a[href="/dashboard"] { background: color-mix(in srgb, var(--lime) 14%, var(--card)); color: var(--foreground); }
+.dashboard-account-page .account-sidebar > a svg:first-child { width: 18px; height: 18px; }
+.dashboard-account-page .account-sidebar > a svg:last-child { width: 16px; height: 16px; }
+.dashboard-account-page .preview-account-label { margin: 14px 4px 2px; font-size: 9px; }
+.dashboard-account-page .account-main { gap: 16px; }
+.dashboard-account-page .dashboard-welcome { min-height: 176px; padding: clamp(26px, 3vw, 38px); border-radius: 12px; background-image: linear-gradient(90deg, rgba(25, 28, 21, .97) 0%, rgba(25, 28, 21, .91) 48%, rgba(25, 28, 21, .48) 100%), url('/dashboard-banner-construction.png'); }
+.dashboard-account-page .dashboard-welcome > div > span { font-size: 11px; }
+.dashboard-account-page .dashboard-welcome h2 { margin: 12px 0 9px; font-size: clamp(28px, 2.3vw, 34px); }
+.dashboard-account-page .dashboard-welcome p { font-size: 14px; line-height: 1.5; }
+.dashboard-account-page .dashboard-welcome .button { min-height: 48px; padding: 0 20px; border-radius: 8px; font-size: 14px; }
+.dashboard-account-page .dashboard-stats { gap: 12px; }
+.dashboard-account-page .dashboard-stats article { min-height: 126px; padding: 18px; border-radius: 12px; }
+.dashboard-account-page .dashboard-stats strong { margin: 8px 0 3px; font-size: clamp(32px, 2.6vw, 38px); line-height: 1; }
+.dashboard-account-page .dashboard-stats article > span:last-child { font-size: 12px; }
+.dashboard-account-page .stat-icon svg { width: 20px; height: 20px; }
+.dashboard-account-page .dashboard-columns { grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: 16px; align-items: stretch; }
+.dashboard-account-page .account-card { padding: 20px; border-radius: 12px; transition: border-color .2s ease, background-color .2s ease; }
+.dashboard-account-page .account-card-heading { margin-bottom: 18px; }
+.dashboard-account-page .account-card-heading .eyebrow { font-size: 10px; }
+.dashboard-account-page .account-card-heading h3 { margin-top: 8px; font-size: 21px; }
+.dashboard-account-page .dashboard-project-image { height: clamp(210px, 18vw, 260px); border-radius: 8px; object-fit: cover; }
+.dashboard-account-page .project-progress-label { margin-top: 20px; font-size: 13px; }
+.dashboard-account-page .project-progress-label strong { font-size: 14px; }
+.dashboard-account-page .project-progress { height: 8px; margin: 10px 0 15px; border-radius: 99px; overflow: hidden; }
+.dashboard-account-page .project-progress span { border-radius: inherit; }
+.dashboard-account-page .project-meta { gap: 10px 18px; font-size: 12px; }
+.dashboard-account-page .project-meta span { gap: 7px; }
+.dashboard-account-page .project-meta svg { width: 15px; height: 15px; }
+.dashboard-account-page .project-next-step { gap: 12px; margin-top: 18px; padding: 14px; border-radius: 10px; }
+.dashboard-account-page .next-step-icon { width: 38px; height: 38px; border-radius: 8px; }
+.dashboard-account-page .next-step-icon svg { width: 18px; height: 18px; }
+.dashboard-account-page .project-next-step small { font-size: 9px; }
+.dashboard-account-page .project-next-step strong { font-size: 13px; }
+.dashboard-account-page .project-next-step > div > span { font-size: 11px; }
+.dashboard-account-page .checklist-item { min-height: 52px; gap: 12px; padding: 10px 2px; border-radius: 6px; font-size: 13px; line-height: 1.45; transition: background .18s ease; }
+.dashboard-account-page .checklist-item:hover { background: color-mix(in srgb, var(--lime) 7%, transparent); }
+.dashboard-account-page .custom-check { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 4px; }
+.dashboard-account-page .custom-check svg { width: 14px; height: 14px; }
+.dashboard-account-page .checklist-card .text-action { font-size: 13px; }
+.dashboard-account-page .dashboard-bottom-grid { gap: 16px; }
+@media (min-width: 1500px) {
+  .dashboard-account-page .dashboard-columns { grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr); }
+}
+@media (max-width: 1100px) and (min-width: 641px) {
+  .dashboard-account-page { padding-inline: 24px; }
+  .dashboard-account-page .account-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 18px; }
+  .dashboard-account-page .dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1040px) and (min-width: 641px) {
+  .dashboard-account-page .dashboard-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .dashboard-site-shell { overflow: visible; }
+  .dashboard-account-page { min-height: 0; padding: 16px 20px 104px; }
+  .dashboard-account-page .account-main { gap: 13px; }
+  .dashboard-account-page .dashboard-columns { grid-template-columns: 1fr; gap: 12px; }
+  .dashboard-account-page .account-card { padding: 12px; border-radius: 12px; }
+  .dashboard-account-page .project-summary .account-card-heading h3 { font-size: 18px; }
+  .dashboard-account-page .dashboard-project-image { height: 180px; margin: -12px -12px 13px; border-radius: 12px 12px 0 0; }
+  .dashboard-account-page .checklist-item { min-height: 46px; font-size: 12px; }
+  .dashboard-account-page .custom-check { width: 18px; height: 18px; flex-basis: 18px; }
+}
