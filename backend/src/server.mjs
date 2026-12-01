@@ -1918,12 +1918,7 @@ async function answerQuestion(request, response) {
   sendJson(response, 200, { answer: answer.trim() })
 }
 
-const port = Number(process.env.PORT || 4000)
-if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-  throw new Error('PORT must be a valid TCP port number.')
-}
-
-const server = createServer(async (request, response) => {
+export async function handler(request, response) {
   const pathname = new URL(request.url || '/', 'http://localhost').pathname
   if (request.method === 'GET' && pathname === '/health') {
     const databaseConfigured = Boolean(process.env.DATABASE_URL)
@@ -2082,8 +2077,15 @@ const server = createServer(async (request, response) => {
     return
   }
   sendJson(response, 404, { error: 'Not found.' })
-})
+}
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Jengopro backend listening on http://127.0.0.1:${port}`)
-})
+if (process.env.VERCEL !== '1') {
+  const port = Number(process.env.PORT || 4000)
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new Error('PORT must be a valid TCP port number.')
+  }
+  const server = createServer(handler)
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`Jengopro backend listening on http://127.0.0.1:${port}`)
+  })
+}

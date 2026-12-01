@@ -7,6 +7,8 @@ const nextConfig = {
     unoptimized: true,
   },
   async rewrites() {
+    if (process.env.VERCEL === '1') return []
+
     const backendUrl = (process.env.BACKEND_URL || 'http://127.0.0.1:4000').replace(/\/+$/, '')
     return [
       { source: '/health', destination: `${backendUrl}/health` },
