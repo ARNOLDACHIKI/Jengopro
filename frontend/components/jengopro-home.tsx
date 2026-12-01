@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUpRight, Bell, BriefcaseBusiness, Check, ChevronDown, Construction, HardHat, Home, Menu, MessageCircle, Moon, Search, ShieldCheck, Sun, UserRound, Wrench, X } from 'lucide-react'
 import { BrandLogo } from '@/components/brand-logo'
 import { useAuth } from '@/components/auth-provider'
@@ -45,11 +45,19 @@ export default function JengoproHome() {
   const [mobileMenu, setMobileMenu] = useState(false)
   const [notice, setNotice] = useState('')
 
+  useEffect(() => {
+    const isDark = window.localStorage.getItem('jengopro-theme') === 'dark'
+    setDark(isDark)
+    document.documentElement.classList.toggle('dark', isDark)
+    document.documentElement.classList.toggle('light', !isDark)
+  }, [])
+
   const toggleTheme = () => {
     const next = !dark
     setDark(next)
     document.documentElement.classList.toggle('dark', next)
     document.documentElement.classList.toggle('light', !next)
+    window.localStorage.setItem('jengopro-theme', next ? 'dark' : 'light')
   }
   const announce = (message: string) => {
     setNotice(message)

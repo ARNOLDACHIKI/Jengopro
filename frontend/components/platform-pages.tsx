@@ -29,7 +29,7 @@ export function SiteHeader() {
   const [dark, setDark] = useState(false)
   useEffect(() => {
     const savedTheme = window.localStorage.getItem('jengopro-theme')
-    const isDark = savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
+    const isDark = savedTheme === 'dark'
     setDark(isDark)
     document.documentElement.classList.toggle('dark', isDark)
     document.documentElement.classList.toggle('light', !isDark)
