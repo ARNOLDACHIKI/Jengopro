@@ -1,16 +1,12 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
-import { AuthProvider } from '@/components/auth-provider'
 import './globals.css'
 import './feature-pages.css'
-import './homepage-sections.css'
-import './admin-console.css'
-import './contractor-workspace.css'
-import './support-page.css'
+import './community-feed.css'
 
 export const metadata: Metadata = {
-  title: 'Jengopro — Build with confidence',
-  description: 'Find trusted construction professionals, get practical project advice, and build with confidence in Kenya’s construction community.',
+  title: 'Jengopro — The community for people who build',
+  description: 'Ask, share and collaborate with professionals, builders, suppliers, researchers and everyone shaping Kenya’s construction ecosystem.',
   generator: 'Jengopro',
   icons: {
     icon: [
@@ -32,11 +28,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
-  ],
+  colorScheme: 'light',
+  themeColor: '#ffffff',
 }
 
 export default function RootLayout({
@@ -45,9 +38,9 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className="bg-background">
       <body className="antialiased">
-        <AuthProvider>{children}</AuthProvider>
+        {children}
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

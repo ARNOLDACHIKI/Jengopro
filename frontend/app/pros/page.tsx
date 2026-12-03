@@ -1,7 +1,3 @@
-import { ProfessionalsPage } from '@/components/platform-pages'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Find Professionals | Jengopro', description: 'Discover verified construction professionals and specialists across Kenya.' }
-
-export default function Page() {
-  return <ProfessionalsPage />
-}
+export default function Page() { redirect('/explore') }

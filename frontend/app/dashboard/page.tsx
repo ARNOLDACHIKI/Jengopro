@@ -1,8 +1,3 @@
-import type { Metadata } from 'next'
-import { DashboardPage } from '@/components/account-pages'
+import { redirect } from 'next/navigation'
 
-export const metadata: Metadata = { title: 'My Dashboard | Jengopro', description: 'Track your construction project, quotes and next steps.' }
-
-export default function Page() {
-  return <DashboardPage />
-}
+export default function Page() { redirect('/') }

@@ -1,0 +1,6 @@
+export const questions = [
+  { tag: 'STRUCTURAL', title: 'Hairline cracks after plastering — should I be concerned?', body: 'We finished plastering a month ago and noticed a few thin cracks near the window. Is this normal settling or should we get it checked?', author: 'Janet M.', avatar: 'JM', time: '12 min ago', replies: 18, views: '240', color: 'lime', accepted: true },
+  { tag: 'COSTS & BUDGETS', title: 'What is a fair rate for a 3-bedroom foundation in Nairobi?', body: 'I’m comparing estimates for a 120 sqm home in Kiambu and would appreciate a second opinion on current rates.', author: 'Brian K.', avatar: 'BK', time: '38 min ago', replies: 24, views: '512', color: 'sand', accepted: false },
+  { tag: 'MATERIALS', title: 'Best waterproofing options for a flat concrete roof', body: 'Looking for a durable solution that can handle heavy rain without stretching the budget too far.', author: 'Faith W.', avatar: 'FW', time: '1 hr ago', replies: 9, views: '176', color: 'blue', accepted: true },
+  { tag: 'PROJECT JOURNAL', title: 'Week 14: our first-floor slab is finally poured', body: 'Sharing a few lessons from our build in Ruiru — the site diary really helped us stay on schedule.', author: 'Samuel O.', avatar: 'SO', time: '2 hrs ago', replies: 16, views: '309', color: 'sage', accepted: false },
+]

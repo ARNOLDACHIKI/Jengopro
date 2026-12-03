@@ -1,7 +1,6 @@
-import { CommunityPage } from '@/components/platform-pages'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Community | Jengopro', description: 'Browse build stories and learn from Kenya’s construction community.' }
-
-export default function Page() {
-  return <CommunityPage />
+export default async function Page({ searchParams }: { searchParams: Promise<{ ask?: string | string[] }> }) {
+  const { ask } = await searchParams
+  redirect(typeof ask === 'string' ? '/login?next=%2F%3Fcreate%3D1' : '/')
 }

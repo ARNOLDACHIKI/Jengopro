@@ -1,7 +1,7 @@
-import { AuthLoginPage } from '@/components/auth-login-page'
+import { LoginPage } from '@/components/platform-pages'
 
 export const metadata = { title: 'Sign in | Jengopro', description: 'Sign in to your Jengopro account.' }
 
 export default function Page() {
-  return <AuthLoginPage />
+  return <LoginPage />
 }

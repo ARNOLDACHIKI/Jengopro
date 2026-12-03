@@ -1,7 +1,7 @@
-import { AdminConsole } from '@/components/admin-console'
+import { AdminPage } from '@/components/platform-pages'
 
-export const metadata = { title: 'Admin Console | Jengopro', description: 'Secure Jengopro platform administration.' }
+export const metadata = { title: 'Admin Console | Jengopro', description: 'Jengopro platform administration preview.' }
 
 export default function Page() {
-  return <AdminConsole />
+  return <AdminPage />
 }

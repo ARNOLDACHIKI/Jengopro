@@ -1102,6 +1102,8 @@ async function handleStoriesApi(request, response, pathname) {
       `SELECT stories.id, stories.title, stories.summary, stories.body, stories.category, stories.hashtags,
         stories.status, stories.created_at AS "createdAt", stories.updated_at AS "updatedAt",
         stories.author_id AS "authorId", authors.full_name AS author,
+        authors.occupation AS "authorOccupation", authors.role AS "authorRole",
+        authors.is_verified AS "authorVerified",
         (stories.image_data IS NOT NULL) AS "hasImage",
         (SELECT COUNT(*)::int FROM jengopro_community_story_views views WHERE views.story_id = stories.id) AS "viewCount",
         (SELECT COUNT(*)::int FROM jengopro_community_story_likes likes WHERE likes.story_id = stories.id) AS "likeCount",
@@ -1945,7 +1947,16 @@ export async function handler(request, response) {
     return
   }
   if (request.method === 'POST' && pathname === '/api/answers') {
-    sendJson(response, 410, { error: 'New question inquiries are currently disabled.' })
+    try {
+      await answerQuestion(request, response)
+    } catch (error) {
+      if (error instanceof RequestError) {
+        sendJson(response, error.status, { error: error.message })
+        return
+      }
+      console.error('Unexpected error while answering a question:', error)
+      sendJson(response, 500, { error: 'The answer service is temporarily unavailable. Please try again.' })
+    }
     return
   }
   if (pathname === '/api/support') {
