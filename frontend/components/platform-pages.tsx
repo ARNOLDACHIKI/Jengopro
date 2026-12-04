@@ -6,6 +6,7 @@ import { AdminContentManager } from '@/components/admin-content-manager'
 import { questions } from '@/lib/community-data'
 import { signIn, signUp } from '@/lib/auth'
 import { SiteNavigation } from '@/components/site-navigation'
+import { IcdboMark } from '@/components/icdbo-mark'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, Bell, BookOpen, BriefcaseBusiness, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, ClipboardCheck, Construction, HardHat, Heart, LayoutDashboard, LifeBuoy, LockKeyhole, Mail, MapPin, Menu, MessageCircle, MoreHorizontal, Plus, Search, Settings, Shield, ShieldCheck, SlidersHorizontal, Star, TrendingUp, UserRound, Users, X } from 'lucide-react'
@@ -16,7 +17,7 @@ export function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
 
 
-  return <><header className="feed-header platform-feed-header"><button className="feed-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}>{menuOpen ? <X/> : <Menu/>}</button><Link className="feed-brand" href="/" aria-label="Jengopro home"><span className="feed-brand-icon"><Construction/></span><span>jengo<span>pro</span></span></Link><form className="feed-search" action="/"><Search/><label className="sr-only" htmlFor="platform-search">Search discussions</label><input id="platform-search" name="q" placeholder="Search Jengopro"/></form><div className="feed-header-actions"><Link className="feed-login" href="/login">Log in</Link><Link className="feed-signup" href="/login">Get started</Link></div></header><SiteNavigation open={menuOpen} platform/></>
+  return <><header className="feed-header platform-feed-header"><button className="feed-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}>{menuOpen ? <X/> : <Menu/>}</button><Link className="feed-brand" href="/" aria-label="Jengopro home"><span className="feed-brand-icon"><Construction/></span><IcdboMark/><span>jengo<span>pro</span></span></Link><form className="feed-search" action="/"><Search/><label className="sr-only" htmlFor="platform-search">Search discussions</label><input id="platform-search" name="q" placeholder="Search Jengopro"/></form><div className="feed-header-actions"><Link className="feed-login" href="/login">Log in</Link><Link className="feed-signup" href="/login">Get started</Link></div></header><SiteNavigation open={menuOpen} platform/></>
 }
 
 export function AccountMenu() {

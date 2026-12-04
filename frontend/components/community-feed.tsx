@@ -5,6 +5,7 @@ import { useId, useMemo, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Compass, Hammer, Menu, MessageCircle, Plus, Search, Share2, Users, X } from 'lucide-react'
 import { questions } from '@/lib/community-data'
 import { SiteNavigation } from '@/components/site-navigation'
+import { IcdboMark } from '@/components/icdbo-mark'
 
 type Question = (typeof questions)[number]
 const feedQuestions = [questions[0], questions[3], questions[1], questions[2]]
@@ -58,7 +59,7 @@ export function CommunityFeed({ initialQuery = '', explore = false }: { initialQ
   const visible = useMemo(() => feedQuestions.filter((post) => (topic === 'All topics' || post.tag === topic) && `${post.title} ${post.body} ${post.tag} ${post.author}`.toLowerCase().includes(query.toLowerCase())), [query, topic])
   const chooseTopic = (tag: string) => { setTopic(tag); setMenuOpen(false) }
   return <main className="community-app font-sans">
-    <header className="feed-header"><button className="feed-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}>{menuOpen ? <X/> : <Menu/>}</button><Link className="feed-brand" href="/" aria-label="Jengopro home"><span className="feed-brand-icon"><Hammer/></span><span>jengo<span>pro</span></span></Link><label className="feed-search"><Search/><span className="sr-only">Search community discussions</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Jengopro"/></label><div className="feed-header-actions"><Link className="feed-login" href="/login">Log in</Link><Link className="feed-signup" href="/login">Get started</Link></div></header>
+    <header className="feed-header"><button className="feed-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}>{menuOpen ? <X/> : <Menu/>}</button><Link className="feed-brand" href="/" aria-label="Jengopro home"><span className="feed-brand-icon"><Hammer/></span><IcdboMark/><span>jengo<span>pro</span></span></Link><label className="feed-search"><Search/><span className="sr-only">Search community discussions</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Jengopro"/></label><div className="feed-header-actions"><Link className="feed-login" href="/login">Log in</Link><Link className="feed-signup" href="/login">Get started</Link></div></header>
     <div className="feed-layout">
       <SiteNavigation open={menuOpen}/>
       <section className="feed-main" aria-label={explore ? 'Explore discussions' : 'Home feed'}><div className="feed-intro"><div><span className="feed-kicker">{explore ? 'EXPLORE JENGOPRO' : 'HOME'}</span><h1>{explore ? 'Explore discussions.' : 'Good builds start here.'}</h1><p>Ask questions, share your journey, and learn from the people building with you.</p></div><Link className="feed-create" href="/login?next=%2F%3Fcreate%3D1"><Plus/> <span>Create post</span></Link></div>
