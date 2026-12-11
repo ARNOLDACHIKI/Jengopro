@@ -619,17 +619,21 @@ async function handleAuth(request, response, pathname) {
     if (fullName.length < 2 || fullName.length > 80) {
       throw new RequestError(400, 'Enter your name (2 to 80 characters).')
     }
+    const occupation = typeof body.occupation === 'string' ? body.occupation.trim() : 'Homeowner'
+    if (occupation.length < 2 || occupation.length > 80) {
+      throw new RequestError(400, 'Enter a role or persona (2 to 80 characters).')
+    }
     if (!['client', 'contractor'].includes(role)) {
-      throw new RequestError(400, 'Choose whether you are a homeowner/client or contractor.')
+      throw new RequestError(400, 'Choose a valid account type.')
     }
 
     let result
     try {
       result = await database.query(
-        `INSERT INTO jengopro_users (id, full_name, email, password_hash, role)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO jengopro_users (id, full_name, email, password_hash, role, occupation)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, full_name, email, role, created_at`,
-        [randomUUID(), fullName, email, await hashPassword(body.password), role],
+        [randomUUID(), fullName, email, await hashPassword(body.password), role, occupation],
       )
     } catch (error) {
       if (error?.code === '23505') throw new RequestError(409, 'An account with that email already exists. Try signing in instead.')

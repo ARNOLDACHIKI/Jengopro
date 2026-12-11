@@ -55,6 +55,6 @@ export function signIn(email: string, password: string): Promise<AuthResponse> {
   return postAuth('/api/auth/login', { email, password })
 }
 
-export function signUp(fullName: string, email: string, password: string, role: 'client' | 'contractor'): Promise<AuthResponse> {
-  return postAuth('/api/auth/register', { fullName, email, password, role })
+export function signUp(fullName: string, email: string, password: string, role: 'client' | 'contractor', occupation: string): Promise<AuthResponse> {
+  return postAuth('/api/auth/register', { fullName, email, password, role, occupation })
 }

@@ -27,7 +27,7 @@ export function SiteNavigation({ open = false, platform = false }: { open?: bool
     </details>
     <div className="side-divider"/>
     <div className="side-label">JENGOPRO</div>
-    <nav aria-label="More from Jengopro"><Link className="side-link" href="/pricing">Pricing</Link><Link className="side-link" href="/stories">Build stories</Link></nav>
+    <nav aria-label="More from Jengopro"><Link className={`side-link ${pathname === '/jengoconnect' ? 'active' : ''}`} href="/jengoconnect">JengoConnect</Link><Link className="side-link" href="/pricing">Pricing</Link><Link className="side-link" href="/stories">Build stories</Link></nav>
     <p className="side-note">Built for the people who build.<br/>© 2026 Jengopro</p>
   </aside>
 }
