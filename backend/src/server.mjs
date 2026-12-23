@@ -202,6 +202,14 @@ async function ensureAuthSchema() {
         ADD COLUMN IF NOT EXISTS profile_photo_mime VARCHAR(32)
     `)
       await database.query(`
+      ALTER TABLE jengopro_users
+        ADD COLUMN IF NOT EXISTS profile_public BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS posts_public BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS reposts_public BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS professional_details_public BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS activity_counts_public BOOLEAN NOT NULL DEFAULT TRUE
+    `)
+      await database.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS jengopro_users_username_unique_idx
         ON jengopro_users (username) WHERE username IS NOT NULL
     `)
@@ -776,6 +784,18 @@ async function handleAuth(request, response, pathname) {
       if (body.visibility !== undefined && account.role !== 'contractor')
         throw new RequestError(400, 'Directory visibility is only available for professional accounts.')
 
+      const privacyFields = [
+        'profilePublic',
+        'postsPublic',
+        'repostsPublic',
+        'professionalDetailsPublic',
+        'activityCountsPublic',
+      ]
+      for (const field of privacyFields) {
+        if (body[field] !== undefined && typeof body[field] !== 'boolean')
+          throw new RequestError(400, 'Choose valid profile privacy preferences.')
+      }
+
       await database.query(
         `UPDATE jengopro_account_settings
          SET recovery_email = $1,
@@ -785,6 +805,24 @@ async function handleAuth(request, response, pathname) {
              updated_at = NOW()
          WHERE user_id = $4`,
         [recoveryEmail, body.notifyProjectActivity, body.notifyCommunityEvents, account.id],
+      )
+
+      await database.query(
+        `UPDATE jengopro_users
+         SET profile_public = COALESCE($1::boolean, profile_public),
+             posts_public = COALESCE($2::boolean, posts_public),
+             reposts_public = COALESCE($3::boolean, reposts_public),
+             professional_details_public = COALESCE($4::boolean, professional_details_public),
+             activity_counts_public = COALESCE($5::boolean, activity_counts_public)
+         WHERE id = $6`,
+        [
+          body.profilePublic ?? null,
+          body.postsPublic ?? null,
+          body.repostsPublic ?? null,
+          body.professionalDetailsPublic ?? null,
+          body.activityCountsPublic ?? null,
+          account.id,
+        ],
       )
 
       if (body.visibility !== undefined) {
@@ -803,6 +841,11 @@ async function handleAuth(request, response, pathname) {
          settings.notify_community_events AS "notifyCommunityEvents",
          CASE WHEN users.role = 'contractor'
            THEN COALESCE(profiles.visibility, 'public') ELSE NULL END AS visibility,
+         users.profile_public AS "profilePublic",
+         users.posts_public AS "postsPublic",
+         users.reposts_public AS "repostsPublic",
+         users.professional_details_public AS "professionalDetailsPublic",
+         users.activity_counts_public AS "activityCountsPublic",
          users.role
        FROM jengopro_account_settings settings
        JOIN jengopro_users users ON users.id = settings.user_id
@@ -1588,6 +1631,128 @@ async function handleCommunityApi(request, response, pathname) {
   sendJson(response, 404, { error: 'Not found.' })
 }
 
+async function handlePublicMemberApi(request, response, pathname) {
+  if (request.method !== 'GET') {
+    sendJson(response, 405, { error: 'Use GET to view a public member profile.' }, { Allow: 'GET' })
+    return
+  }
+
+  let username
+  try {
+    username = decodeURIComponent(pathname.slice('/api/members/'.length)).trim().toLowerCase()
+  } catch {
+    throw new RequestError(400, 'Enter a valid username.')
+  }
+  if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new RequestError(404, 'Member not found.')
+
+  const database = await ensureAuthSchema()
+  const memberResult = await database.query(
+    `SELECT users.id, users.full_name AS "fullName", users.username,
+       users.role, users.is_verified AS "isVerified",
+       users.profile_public AS "profilePublic",
+       users.posts_public AS "postsPublic",
+       users.reposts_public AS "repostsPublic",
+       users.professional_details_public AS "professionalDetailsPublic",
+       users.activity_counts_public AS "activityCountsPublic",
+       users.occupation, users.area, users.bio, users.profile_photo_mime,
+       encode(users.profile_photo_data, 'base64') AS "profilePhoto",
+       COALESCE(profiles.visibility, 'public') AS "directoryVisibility"
+     FROM jengopro_users users
+     LEFT JOIN jengopro_professional_profiles profiles ON profiles.user_id = users.id
+     WHERE users.username = $1 AND users.is_active = TRUE`,
+    [username],
+  )
+  const member = memberResult.rows[0]
+  if (!member || !member.profilePublic) throw new RequestError(404, 'Member not found.')
+
+  const showProfessionalDetails = member.professionalDetailsPublic
+    && member.directoryVisibility === 'public'
+
+  const profile = {
+    fullName: member.fullName,
+    username: member.username,
+    role: member.role,
+    isVerified: member.isVerified,
+    photo: member.profilePhoto
+      ? `data:${member.profile_photo_mime};base64,${member.profilePhoto}`
+      : null,
+    occupation: showProfessionalDetails ? member.occupation : null,
+    area: showProfessionalDetails ? member.area : null,
+    bio: showProfessionalDetails ? member.bio : null,
+    professionalDetailsVisible: Boolean(showProfessionalDetails),
+    activityCountsVisible: Boolean(member.activityCountsPublic),
+  }
+
+  let posts = []
+  if (member.postsPublic) {
+    const result = await database.query(
+      `SELECT stories.id, stories.title, stories.summary, stories.body,
+         stories.category, stories.created_at AS "createdAt",
+         (stories.image_data IS NOT NULL) AS "hasImage",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_likes l WHERE l.story_id = stories.id)
+         ELSE NULL END AS "likeCount",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_reposts r WHERE r.story_id = stories.id)
+         ELSE NULL END AS "repostCount",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_comments c
+            WHERE c.story_id = stories.id AND c.removed_at IS NULL)
+         ELSE NULL END AS "commentCount",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_views v WHERE v.story_id = stories.id)
+         ELSE NULL END AS "viewCount"
+       FROM jengopro_community_stories stories
+       WHERE stories.author_id = $1 AND stories.status = 'published'
+       ORDER BY stories.created_at DESC LIMIT 100`,
+      [member.id, member.activityCountsPublic],
+    )
+    posts = result.rows
+  }
+
+  let reposts = []
+  if (member.repostsPublic) {
+    const result = await database.query(
+      `SELECT stories.id, stories.title, stories.summary, stories.body,
+         stories.category, stories.created_at AS "createdAt",
+         authors.full_name AS author, authors.username AS "authorUsername",
+         (stories.image_data IS NOT NULL) AS "hasImage",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_likes l WHERE l.story_id = stories.id)
+         ELSE NULL END AS "likeCount",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_reposts r WHERE r.story_id = stories.id)
+         ELSE NULL END AS "repostCount",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_comments c
+            WHERE c.story_id = stories.id AND c.removed_at IS NULL)
+         ELSE NULL END AS "commentCount",
+         CASE WHEN $2::boolean THEN
+           (SELECT COUNT(*)::int FROM jengopro_community_story_views v WHERE v.story_id = stories.id)
+         ELSE NULL END AS "viewCount"
+       FROM jengopro_community_story_reposts reposts
+       JOIN jengopro_community_stories stories ON stories.id = reposts.story_id
+       JOIN jengopro_users authors ON authors.id = stories.author_id
+       WHERE reposts.user_id = $1 AND stories.status = 'published'
+       ORDER BY reposts.created_at DESC LIMIT 100`,
+      [member.id, member.activityCountsPublic],
+    )
+    reposts = result.rows
+  }
+
+  sendJson(response, 200, {
+    profile,
+    posts,
+    reposts,
+    visibility: {
+      posts: Boolean(member.postsPublic),
+      reposts: Boolean(member.repostsPublic),
+      professionalDetails: Boolean(showProfessionalDetails),
+      activityCounts: Boolean(member.activityCountsPublic),
+    },
+  })
+}
+
 async function handleStoriesApi(request, response, pathname) {
   const database = await ensureAuthSchema()
   const mine = pathname === '/api/stories/mine'
@@ -1603,6 +1768,7 @@ async function handleStoriesApi(request, response, pathname) {
       `SELECT stories.id, stories.title, stories.summary, stories.body, stories.category, stories.hashtags,
         stories.status, stories.created_at AS "createdAt", stories.updated_at AS "updatedAt",
         stories.author_id AS "authorId", authors.full_name AS author,
+        authors.username AS "authorUsername",
         authors.occupation AS "authorOccupation", authors.role AS "authorRole",
         authors.is_verified AS "authorVerified",
         (stories.image_data IS NOT NULL) AS "hasImage",
@@ -3505,6 +3671,24 @@ export async function handler(request, response) {
       }
       console.error('Unexpected error while handling community data:', error)
       sendJson(response, 500, { error: 'The community service could not complete your request.' })
+    }
+    return
+  }
+  if (pathname.startsWith('/api/members/')) {
+    try {
+      await handlePublicMemberApi(request, response, pathname)
+    } catch (error) {
+      if (error instanceof RequestError) {
+        sendJson(response, error.status, { error: error.message })
+        return
+      }
+      if (isDatabaseUnavailable(error)) {
+        console.error('Public member database is unavailable:', error.code || error.name)
+        sendJson(response, 503, { error: 'Member profiles are temporarily unavailable.' })
+        return
+      }
+      console.error('Unexpected error while loading a public member profile:', error)
+      sendJson(response, 500, { error: 'The member profile could not be loaded.' })
     }
     return
   }

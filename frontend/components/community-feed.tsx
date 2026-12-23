@@ -13,6 +13,7 @@ type Question = {
   title: string
   body: string
   author: string
+  authorUsername?: string
   avatar: string
   createdAt: string
   replies: number
@@ -34,6 +35,7 @@ type ApiStory = {
   category: string
   status: 'draft' | 'published'
   author?: string
+  authorUsername?: string
   createdAt: string
   commentCount?: number
   viewCount?: number
@@ -60,6 +62,9 @@ function mapApiStory(story: ApiStory): Question {
     title: story.title,
     body: story.summary || story.body,
     author,
+    authorUsername: /^[a-z0-9_]{3,24}$/.test(story.authorUsername || '')
+      ? story.authorUsername
+      : undefined,
     avatar: initials || 'JM',
     createdAt: story.createdAt,
     replies: Number(story.commentCount || 0),
@@ -132,6 +137,9 @@ function RelativeTime({ timestamp }: { timestamp: string }) {
   return <time dateTime={timestamp} title={timestamp}>{relativeTime(timestamp, now)}</time>
 }
 
+const commentCache = new Map<string, { comments: PostComment[]; savedAt: number }>()
+const COMMENT_CACHE_TTL = 30_000
+
 function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
   const replyId = useId()
   const [comments, setComments] = useState<PostComment[]>([])
@@ -148,6 +156,7 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
   const [submitting, setSubmitting] = useState(false)
   const [interactionLoading, setInteractionLoading] = useState<'like' | 'repost' | null>(null)
   const [loadedComments, setLoadedComments] = useState(false)
+  const [commentsError, setCommentsError] = useState('')
 
   useEffect(() => {
     setExpanded(focusPost)
@@ -177,7 +186,16 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
   }
 
   useEffect(() => {
-    if (!expanded || loadedComments || loadingComments) return
+    if (!expanded || loadedComments || commentsError) return
+
+    const cached = commentCache.get(post.id)
+    if (cached && Date.now() - cached.savedAt < COMMENT_CACHE_TTL) {
+      setComments(cached.comments)
+      setCommentCount(cached.comments.length)
+      setLoadedComments(true)
+      return
+    }
+    if (cached) commentCache.delete(post.id)
 
     let cancelled = false
 
@@ -209,12 +227,14 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
               : 'JengoPro member',
           }))
 
+        commentCache.set(post.id, { comments: mapped, savedAt: Date.now() })
         setComments(mapped)
         setCommentCount(mapped.length)
         setLoadedComments(true)
+        setCommentsError('')
       } catch (error) {
         if (!cancelled) {
-          setReplyError(error instanceof Error ? error.message : 'Could not load comments.')
+          setCommentsError(error instanceof Error ? error.message : 'Could not load comments.')
         }
       } finally {
         if (!cancelled) setLoadingComments(false)
@@ -223,7 +243,7 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
 
     void loadComments()
     return () => { cancelled = true }
-  }, [expanded, loadedComments, loadingComments, post.id])
+  }, [expanded, loadedComments, commentsError, post.id])
 
   async function addReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -264,10 +284,15 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
         author: typeof item.author === 'string' ? item.author : 'You',
       }
 
-      setComments(current => [...current, newComment])
+      setComments(current => {
+        const updated = [...current, newComment]
+        commentCache.set(post.id, { comments: updated, savedAt: Date.now() })
+        return updated
+      })
       setCommentCount(current => current + 1)
       setReply('')
       setLoadedComments(true)
+      setCommentsError('')
     } catch (error) {
       setReplyError(error instanceof Error ? error.message : 'Could not post your comment.')
     } finally {
@@ -334,7 +359,9 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
   }
 
   return <article className="feed-post" id={`post-${post.id}`}>
-    <div className="post-meta"><span className="post-avatar">{post.avatar}</span><div><strong>j/{post.tag.toLowerCase().replaceAll(' & ', '-').replaceAll(' ', '-')}</strong><span> · <RelativeTime timestamp={post.createdAt}/></span><small>Posted by {post.author}</small></div><Link href="/login?next=%2F%3Fcreate%3D1" className="post-join">Ask a question</Link></div>
+    <div className="post-meta"><span className="post-avatar">{post.avatar}</span><div><strong>j/{post.tag.toLowerCase().replaceAll(' & ', '-').replaceAll(' ', '-')}</strong><span> · <RelativeTime timestamp={post.createdAt}/></span><small>Posted by {post.authorUsername
+          ? <Link href={`/u/${encodeURIComponent(post.authorUsername)}`} className="post-author-link">{post.author}</Link>
+          : post.author}</small></div><Link href="/login?next=%2F%3Fcreate%3D1" className="post-join">Ask a question</Link></div>
     <h2>{post.title}</h2>
     <p className="post-body">{post.body}</p>
     {post.tag === 'PROJECT JOURNAL' && <div className="post-image"><img src="/community-construction-hero.png" alt="An illustrative construction site at sunset"/><span>PROJECT JOURNALS <ArrowRight aria-hidden="true"/></span></div>}
@@ -348,7 +375,11 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
     {expanded && <section className="post-replies" id={`comments-${post.id}`} aria-label={`Comments on ${post.title}`}>
       <h3>Comments ({commentCount})</h3>
       {loadingComments && <p className="post-comments-empty">Loading comments…</p>}
-      {!loadingComments && comments.length === 0 && <p className="post-comments-empty">No comments yet. Start the conversation.</p>}
+      {commentsError && !loadingComments && <div className="post-comments-empty" role="alert">
+        <p>{commentsError}</p>
+        <button type="button" onClick={() => setCommentsError('')}>Retry loading comments</button>
+      </div>}
+      {!loadingComments && !commentsError && loadedComments && comments.length === 0 && <p className="post-comments-empty">No comments yet. Start the conversation.</p>}
       {comments.map(item => <div className="preview-reply" key={item.id}><strong>{item.author} <time dateTime={item.createdAt}>{relativeTime(item.createdAt, Date.now())}</time></strong><span>{item.body}</span></div>)}
       <form onSubmit={addReply}>
         <label className="sr-only" htmlFor={replyId}>Write a comment on {post.title}</label>

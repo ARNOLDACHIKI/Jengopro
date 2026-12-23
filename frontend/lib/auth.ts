@@ -187,6 +187,11 @@ export type AccountSettings = {
   notifyProjectActivity: boolean
   notifyCommunityEvents: boolean
   visibility: 'public' | 'private' | null
+  profilePublic: boolean
+  postsPublic: boolean
+  repostsPublic: boolean
+  professionalDetailsPublic: boolean
+  activityCountsPublic: boolean
   role: AuthUser['role']
 }
 
@@ -195,6 +200,11 @@ async function requestAccountSettings(method: 'GET' | 'PUT', payload?: {
   notifyProjectActivity: boolean
   notifyCommunityEvents: boolean
   visibility?: 'public' | 'private'
+  profilePublic?: boolean
+  postsPublic?: boolean
+  repostsPublic?: boolean
+  professionalDetailsPublic?: boolean
+  activityCountsPublic?: boolean
 }): Promise<AccountSettings> {
   const response = await fetch('/api/auth/settings', {
     method,
@@ -219,6 +229,11 @@ export function updateAccountSettings(payload: {
   notifyProjectActivity: boolean
   notifyCommunityEvents: boolean
   visibility?: 'public' | 'private'
+  profilePublic?: boolean
+  postsPublic?: boolean
+  repostsPublic?: boolean
+  professionalDetailsPublic?: boolean
+  activityCountsPublic?: boolean
 }): Promise<AccountSettings> {
   return requestAccountSettings('PUT', payload)
 }

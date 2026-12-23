@@ -350,6 +350,13 @@ export function SettingsPage() {
   const [projectAlerts, setProjectAlerts] = useState(true)
   const [communityAlerts, setCommunityAlerts] = useState(true)
   const [visibility, setVisibility] = useState<'public' | 'private'>('public')
+  const [privacy, setPrivacy] = useState({
+    profilePublic: true,
+    postsPublic: true,
+    repostsPublic: true,
+    professionalDetailsPublic: true,
+    activityCountsPublic: true,
+  })
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -368,6 +375,13 @@ export function SettingsPage() {
       setProjectAlerts(value.notifyProjectActivity)
       setCommunityAlerts(value.notifyCommunityEvents)
       if (value.visibility) setVisibility(value.visibility)
+      setPrivacy({
+        profilePublic: value.profilePublic,
+        postsPublic: value.postsPublic,
+        repostsPublic: value.repostsPublic,
+        professionalDetailsPublic: value.professionalDetailsPublic,
+        activityCountsPublic: value.activityCountsPublic,
+      })
     }).catch((reason) => {
       if (active) setError(reason instanceof Error ? reason.message : 'Unable to load settings.')
     }).finally(() => { if (active) setLoading(false) })
@@ -384,6 +398,7 @@ export function SettingsPage() {
         recoveryEmail,
         notifyProjectActivity: projectAlerts,
         notifyCommunityEvents: communityAlerts,
+        ...privacy,
         ...(settings?.role === 'contractor' ? { visibility } : {}),
       })
       setSettings(updated)
@@ -433,8 +448,16 @@ export function SettingsPage() {
           <label className="settings-switch"><span><strong>Project activity</strong><small>Quotes, milestones and project updates.</small></span><input type="checkbox" checked={projectAlerts} onChange={(event) => setProjectAlerts(event.target.checked)}/><span className="switch-track" aria-hidden="true"/></label>
           <label className="settings-switch"><span><strong>Community and events</strong><small>New stories, events and builder tips.</small></span><input type="checkbox" checked={communityAlerts} onChange={(event) => setCommunityAlerts(event.target.checked)}/><span className="switch-track" aria-hidden="true"/></label>
         </section>
+        <section className="account-card settings-card">
+          <div className="account-card-heading"><div><span className="eyebrow">PROFILE PRIVACY</span><h3>Control what people can see</h3><p>Choose which parts of your public JengoPro profile are visible to other visitors.</p></div><SlidersHorizontal size={18}/></div>
+          <label className="settings-switch"><span><strong>Public profile</strong><small>Allow people to open and view your profile.</small></span><input type="checkbox" checked={privacy.profilePublic} onChange={(event) => setPrivacy(value => ({ ...value, profilePublic: event.target.checked }))}/><span className="switch-track" aria-hidden="true"/></label>
+          <label className="settings-switch"><span><strong>Posts</strong><small>Show your published community posts on your profile.</small></span><input type="checkbox" checked={privacy.postsPublic} onChange={(event) => setPrivacy(value => ({ ...value, postsPublic: event.target.checked }))}/><span className="switch-track" aria-hidden="true"/></label>
+          <label className="settings-switch"><span><strong>Reposts</strong><small>Show posts you have reposted on your profile.</small></span><input type="checkbox" checked={privacy.repostsPublic} onChange={(event) => setPrivacy(value => ({ ...value, repostsPublic: event.target.checked }))}/><span className="switch-track" aria-hidden="true"/></label>
+          <label className="settings-switch"><span><strong>Professional details</strong><small>Show your occupation, location and professional biography.</small></span><input type="checkbox" checked={privacy.professionalDetailsPublic} onChange={(event) => setPrivacy(value => ({ ...value, professionalDetailsPublic: event.target.checked }))}/><span className="switch-track" aria-hidden="true"/></label>
+          <label className="settings-switch"><span><strong>Activity counts</strong><small>Show post, repost and engagement counts on your profile.</small></span><input type="checkbox" checked={privacy.activityCountsPublic} onChange={(event) => setPrivacy(value => ({ ...value, activityCountsPublic: event.target.checked }))}/><span className="switch-track" aria-hidden="true"/></label>
+        </section>
         {settings?.role === 'contractor' && <section className="account-card settings-card">
-          <div className="account-card-heading"><div><span className="eyebrow">PRIVACY</span><h3>Professional directory visibility</h3><p>Control whether your professional profile appears in public searches.</p></div><SlidersHorizontal size={18}/></div>
+          <div className="account-card-heading"><div><span className="eyebrow">DIRECTORY VISIBILITY</span><h3>Professional directory visibility</h3><p>Separately control whether your professional profile appears in public searches.</p></div><SlidersHorizontal size={18}/></div>
           <label className="settings-switch"><span><strong>Public professional profile</strong><small>{visibility === 'public' ? 'Your profile appears in the professional directory.' : 'Your profile is hidden from the professional directory.'}</small></span><input type="checkbox" checked={visibility === 'public'} onChange={(event) => setVisibility(event.target.checked ? 'public' : 'private')}/><span className="switch-track" aria-hidden="true"/></label>
         </section>}
         <div className="profile-save-row settings-save"><span>Changes are saved to your Jengopro account.</span><button className="button button-dark" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save settings'} {!saving && <Check size={15}/>}</button></div>
