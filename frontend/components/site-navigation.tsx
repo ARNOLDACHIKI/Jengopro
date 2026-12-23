@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { BookOpen, CalendarDays, ChevronDown, Compass, Home, Plus } from 'lucide-react'
 import { resourceSections } from '@/lib/resources'
 
-export function SiteNavigation({ open = false, platform = false }: { open?: boolean; platform?: boolean }) {
+export function SiteNavigation({ open = false, platform = false, onCreatePost }: { open?: boolean; platform?: boolean; onCreatePost?: () => void }) {
   const pathname = usePathname()
   const resourcesActive = pathname.startsWith('/resources') || pathname === '/blog'
   return <aside className={`feed-sidebar ${platform ? 'platform-sidebar' : ''} ${open ? 'feed-sidebar-open' : ''}`} aria-label="Site navigation">
@@ -13,7 +13,7 @@ export function SiteNavigation({ open = false, platform = false }: { open?: bool
       <Link className={`side-link ${pathname === '/' || pathname === '/community' ? 'active' : ''}`} href="/"><Home aria-hidden="true"/> Home</Link>
       <Link className={`side-link ${pathname === '/explore' ? 'active' : ''}`} href="/explore"><Compass aria-hidden="true"/> Explore</Link>
       <Link className={`side-link ${pathname === '/events' ? 'active' : ''}`} href="/events"><CalendarDays aria-hidden="true"/> Events</Link>
-      <Link className="side-link" href="/login?next=%2F%3Fcreate%3D1"><Plus aria-hidden="true"/> Create a post</Link>
+      <Link className="side-link" href="/?create=1" onClick={onCreatePost ? (event) => { event.preventDefault(); onCreatePost() } : undefined}><Plus aria-hidden="true"/> Create a post</Link>
     </nav>
     <div className="side-divider"/>
     <div className="side-label">RESOURCES</div>

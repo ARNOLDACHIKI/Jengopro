@@ -1,3 +1,5 @@
-import { redirect } from 'next/navigation'
+import { ProfessionalsPage } from '@/components/platform-pages'
 
-export default function Page() { redirect('/explore') }
+export default function Page() {
+  return <ProfessionalsPage />
+}

@@ -351,7 +351,7 @@ html.dark .dashboard-site-shell > .platform-header { background: #2a3a0a; }
 .dashboard-account-page .account-page-heading { margin-bottom: 28px; }
 .dashboard-account-page .account-page-heading h1 { margin: 12px 0 10px; font-size: clamp(42px, 3.4vw, 52px); line-height: 1.02; letter-spacing: -.065em; }
 .dashboard-account-page .account-page-heading > p { font-size: 14px; }
-.dashboard-account-page .account-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.dashboard-account-page .account-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
 .dashboard-account-page .account-sidebar { position: sticky; top: 20px; gap: 2px; padding: 18px; border-radius: 12px; background: #e7edc9; }
 html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 .dashboard-account-page .account-sidebar-user { gap: 12px; padding: 4px 3px 18px; margin-bottom: 8px; }
@@ -364,6 +364,19 @@ html.dark .dashboard-account-page .account-sidebar { background: #2a3a0a; }
 .dashboard-account-page .account-sidebar > a svg:last-child { width: 16px; height: 16px; }
 .dashboard-account-page .preview-account-label { margin: 14px 4px 2px; font-size: 9px; }
 .dashboard-account-page .account-main { gap: 16px; }
+.dashboard-account-page .dashboard-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.dashboard-account-page .dashboard-actions .button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
 .dashboard-account-page .dashboard-welcome { min-height: 176px; padding: clamp(26px, 3vw, 38px); border-radius: 12px; background-image: linear-gradient(90deg, rgba(25, 28, 21, .97) 0%, rgba(25, 28, 21, .91) 48%, rgba(25, 28, 21, .48) 100%), url('/dashboard-banner-construction.png'); }
 .dashboard-account-page .dashboard-welcome > div > span { font-size: 11px; }
 .dashboard-account-page .dashboard-welcome h2 { margin: 12px 0 9px; font-size: clamp(28px, 2.3vw, 34px); }

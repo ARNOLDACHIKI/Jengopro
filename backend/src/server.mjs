@@ -17,6 +17,56 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30
 const AUTH_RATE_WINDOW_MS = 15 * 60_000
 const AUTH_RATE_LIMIT = 8
 const DUMMY_PASSWORD_HASH = `scrypt$16384$8$1$${'0'.repeat(32)}$${'0'.repeat(128)}`
+const FOUNDING_PROFESSIONALS = [
+  {
+    id: '18a22090-a562-4f3d-8db3-011730660001',
+    display_name: 'Maina Wanjiku',
+    occupation: 'Registered Civil Engineer',
+    area: 'Kilimani, Nairobi',
+    specialties: ['Structural design', 'Site inspections'],
+    rate_label: 'From KSh 4,500 / visit',
+  },
+  {
+    id: '18a22090-a562-4f3d-8db3-011730660002',
+    display_name: 'Joseph Otieno',
+    occupation: 'Residential Building Contractor',
+    area: 'Westlands, Nairobi',
+    specialties: ['Residential builds', 'Renovations'],
+    rate_label: 'Quotes on request',
+  },
+  {
+    id: '18a22090-a562-4f3d-8db3-011730660003',
+    display_name: 'Amina Kariuki',
+    occupation: 'Architect & Project Consultant',
+    area: 'Karen, Nairobi',
+    specialties: ['Architecture', 'Project planning'],
+    rate_label: 'From KSh 6,000 / consult',
+  },
+  {
+    id: '18a22090-a562-4f3d-8db3-011730660004',
+    display_name: 'David Mwangi',
+    occupation: 'Quantity Surveyor',
+    area: 'Ruiru, Kiambu',
+    specialties: ['Cost planning', 'BOQ preparation'],
+    rate_label: 'From KSh 3,500 / consult',
+  },
+  {
+    id: '18a22090-a562-4f3d-8db3-011730660005',
+    display_name: 'Grace Wambui',
+    occupation: 'Interior Finishes Specialist',
+    area: 'Lavington, Nairobi',
+    specialties: ['Interior finishes', 'Fit-outs'],
+    rate_label: 'Quotes on request',
+  },
+  {
+    id: '18a22090-a562-4f3d-8db3-011730660006',
+    display_name: 'Peter Kamau',
+    occupation: 'Electrical & Solar Contractor',
+    area: 'Thika, Kiambu',
+    specialties: ['Electrical', 'Solar systems'],
+    rate_label: 'From KSh 2,800 / visit',
+  },
+]
 const DATABASE_UNAVAILABLE_CODES = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
@@ -160,6 +210,93 @@ async function ensureAuthSchema() {
       WHERE role = 'contractor' AND occupation = 'Homeowner'
     `)
       await database.query(`
+      CREATE TABLE IF NOT EXISTS jengopro_professional_profiles (
+        id UUID PRIMARY KEY,
+        user_id UUID UNIQUE REFERENCES jengopro_users(id) ON DELETE CASCADE,
+        display_name VARCHAR(80) NOT NULL,
+        occupation VARCHAR(80) NOT NULL,
+        area VARCHAR(100) NOT NULL DEFAULT '',
+        bio VARCHAR(300) NOT NULL DEFAULT '',
+        specialties TEXT[] NOT NULL DEFAULT '{}',
+        rate_label VARCHAR(120) NOT NULL DEFAULT '',
+        visibility VARCHAR(16) NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
+        is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK ((user_id IS NULL AND is_demo = TRUE) OR (user_id IS NOT NULL AND is_demo = FALSE))
+      )
+    `)
+      await database.query(`
+      ALTER TABLE jengopro_professional_profiles
+        ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT FALSE
+    `)
+      await database.query(`
+      DO $$
+      DECLARE constraint_row RECORD;
+      BEGIN
+        FOR constraint_row IN
+          SELECT conname
+          FROM pg_constraint
+          WHERE conrelid = 'jengopro_professional_profiles'::regclass
+            AND contype = 'c'
+            AND conname <> 'jengopro_professional_profiles_account_demo_check'
+            AND pg_get_constraintdef(oid) ILIKE '%user_id%'
+            AND pg_get_constraintdef(oid) ILIKE '%is_demo%'
+        LOOP
+          EXECUTE format(
+            'ALTER TABLE jengopro_professional_profiles DROP CONSTRAINT %I',
+            constraint_row.conname
+          );
+        END LOOP;
+
+        IF NOT EXISTS (
+          SELECT 1
+          FROM pg_constraint
+          WHERE conrelid = 'jengopro_professional_profiles'::regclass
+            AND conname = 'jengopro_professional_profiles_account_demo_check'
+        ) THEN
+          ALTER TABLE jengopro_professional_profiles
+            ADD CONSTRAINT jengopro_professional_profiles_account_demo_check
+            CHECK (user_id IS NULL OR is_demo = FALSE);
+        END IF;
+      END $$;
+    `)
+      await database.query(`
+      CREATE INDEX IF NOT EXISTS jengopro_professional_profiles_directory_idx
+        ON jengopro_professional_profiles(visibility, occupation)
+    `)
+      await database.query(`
+      INSERT INTO jengopro_professional_profiles
+        (id, user_id, display_name, occupation, area, specialties, rate_label, is_demo)
+      SELECT founding.id::uuid, NULL, founding.display_name, founding.occupation,
+        founding.area, founding.specialties, founding.rate_label, FALSE
+      FROM jsonb_to_recordset($1::jsonb) AS founding(
+        id text, display_name text, occupation text, area text,
+        specialties text[], rate_label text
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        display_name = EXCLUDED.display_name,
+        occupation = EXCLUDED.occupation,
+        area = EXCLUDED.area,
+        specialties = EXCLUDED.specialties,
+        rate_label = EXCLUDED.rate_label,
+        visibility = 'public',
+        is_demo = FALSE,
+        updated_at = NOW()
+      WHERE jengopro_professional_profiles.user_id IS NULL
+        AND jengopro_professional_profiles.is_demo = TRUE
+    `, [JSON.stringify(FOUNDING_PROFESSIONALS)])
+      await database.query(`
+      INSERT INTO jengopro_professional_profiles
+        (id, user_id, display_name, occupation, area, bio, is_demo)
+      SELECT gen_random_uuid(), users.id, users.full_name, users.occupation, users.area, users.bio, FALSE
+      FROM jengopro_users AS users
+      WHERE users.role = 'contractor'
+      ON CONFLICT (user_id) DO NOTHING
+    `)
+      await database.query(`
       ALTER TABLE jengopro_users DROP CONSTRAINT IF EXISTS jengopro_users_role_check
     `)
       await database.query(`
@@ -177,6 +314,16 @@ async function ensureAuthSchema() {
       await database.query(`
       CREATE INDEX IF NOT EXISTS jengopro_sessions_expires_at_idx
         ON jengopro_sessions(expires_at)
+    `)
+      await database.query(`
+      CREATE TABLE IF NOT EXISTS jengopro_account_settings (
+        user_id UUID PRIMARY KEY REFERENCES jengopro_users(id) ON DELETE CASCADE,
+        recovery_email VARCHAR(254) NOT NULL DEFAULT '',
+        recovery_email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+        notify_project_activity BOOLEAN NOT NULL DEFAULT TRUE,
+        notify_community_events BOOLEAN NOT NULL DEFAULT TRUE,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
     `)
       await database.query(`
       CREATE TABLE IF NOT EXISTS jengopro_contractor_inquiries (
@@ -375,6 +522,108 @@ async function ensureAuthSchema() {
       )
     `)
       await database.query(`
+      CREATE TABLE IF NOT EXISTS jengopro_projects (
+        id UUID PRIMARY KEY,
+        client_id UUID NOT NULL REFERENCES jengopro_users(id) ON DELETE RESTRICT,
+        title VARCHAR(120) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        project_type VARCHAR(80) NOT NULL,
+        location VARCHAR(160) NOT NULL,
+        budget_min NUMERIC(14,2),
+        budget_max NUMERIC(14,2),
+        target_start_date DATE,
+        status VARCHAR(24) NOT NULL DEFAULT 'open'
+          CHECK (status IN ('open', 'assigned', 'in_progress', 'completed', 'cancelled')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (budget_min IS NULL OR budget_min >= 0),
+        CHECK (budget_max IS NULL OR budget_max >= 0),
+        CHECK (budget_min IS NULL OR budget_max IS NULL OR budget_max >= budget_min)
+      )
+    `)
+      await database.query(`
+      CREATE INDEX IF NOT EXISTS jengopro_projects_client_idx
+        ON jengopro_projects(client_id, updated_at DESC)
+    `)
+      await database.query(`
+      CREATE INDEX IF NOT EXISTS jengopro_projects_status_idx
+        ON jengopro_projects(status, created_at DESC)
+    `)
+      await database.query(`
+      CREATE TABLE IF NOT EXISTS jengopro_job_assignments (
+        id UUID PRIMARY KEY,
+        project_id UUID NOT NULL REFERENCES jengopro_projects(id) ON DELETE RESTRICT,
+        professional_profile_id UUID NOT NULL REFERENCES jengopro_professional_profiles(id) ON DELETE RESTRICT,
+        professional_user_id UUID NOT NULL REFERENCES jengopro_users(id) ON DELETE RESTRICT,
+        assigned_by UUID NOT NULL REFERENCES jengopro_users(id) ON DELETE RESTRICT,
+        scope TEXT NOT NULL DEFAULT '',
+        agreed_amount NUMERIC(14,2),
+        status VARCHAR(24) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'accepted', 'rejected', 'in_progress', 'completion_submitted', 'completed', 'cancelled')),
+        response_note TEXT,
+        rejection_reason TEXT,
+        assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        responded_at TIMESTAMPTZ,
+        started_at TIMESTAMPTZ,
+        completion_submitted_at TIMESTAMPTZ,
+        completed_at TIMESTAMPTZ,
+        cancelled_at TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (agreed_amount IS NULL OR agreed_amount >= 0)
+      )
+    `)
+      await database.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS jengopro_job_assignments_one_active_project_idx
+        ON jengopro_job_assignments(project_id)
+        WHERE status IN ('pending', 'accepted', 'in_progress', 'completion_submitted')
+    `)
+      await database.query(`
+      CREATE INDEX IF NOT EXISTS jengopro_job_assignments_professional_idx
+        ON jengopro_job_assignments(professional_user_id, updated_at DESC)
+    `)
+      await database.query(`
+      CREATE INDEX IF NOT EXISTS jengopro_job_assignments_project_idx
+        ON jengopro_job_assignments(project_id, assigned_at DESC)
+    `)
+      await database.query(`
+      CREATE TABLE IF NOT EXISTS jengopro_assignment_milestones (
+        id UUID PRIMARY KEY,
+        assignment_id UUID NOT NULL REFERENCES jengopro_job_assignments(id) ON DELETE CASCADE,
+        title VARCHAR(120) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        sequence_number INTEGER NOT NULL DEFAULT 1,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'in_progress', 'completed')),
+        due_date DATE,
+        completed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (assignment_id, sequence_number)
+      )
+    `)
+      await database.query(`
+      CREATE INDEX IF NOT EXISTS jengopro_assignment_milestones_order_idx
+        ON jengopro_assignment_milestones(assignment_id, sequence_number)
+    `)
+      await database.query(`
+      CREATE TABLE IF NOT EXISTS jengopro_assignment_updates (
+        id UUID PRIMARY KEY,
+        assignment_id UUID NOT NULL REFERENCES jengopro_job_assignments(id) ON DELETE CASCADE,
+        author_id UUID NOT NULL REFERENCES jengopro_users(id) ON DELETE RESTRICT,
+        milestone_id UUID REFERENCES jengopro_assignment_milestones(id) ON DELETE SET NULL,
+        update_type VARCHAR(24) NOT NULL DEFAULT 'progress'
+          CHECK (update_type IN ('progress', 'milestone', 'response', 'completion', 'admin_note')),
+        message TEXT NOT NULL,
+        progress_percent SMALLINT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (progress_percent IS NULL OR progress_percent BETWEEN 0 AND 100)
+      )
+    `)
+      await database.query(`
+      CREATE INDEX IF NOT EXISTS jengopro_assignment_updates_feed_idx
+        ON jengopro_assignment_updates(assignment_id, created_at DESC)
+    `)
+      await database.query(`
       CREATE INDEX IF NOT EXISTS jengopro_admin_content_public_idx
         ON jengopro_admin_content(content_type, status, updated_at DESC)
     `)
@@ -487,6 +736,121 @@ function validateProfilePhoto(value) {
 }
 
 async function handleAuth(request, response, pathname) {
+  if (pathname === '/api/auth/settings' && ['GET', 'PUT'].includes(request.method)) {
+    const token = readSessionToken(request)
+    if (!token) throw new RequestError(401, 'Sign in to manage your settings.')
+    const database = await ensureAuthSchema()
+    const session = await database.query(
+      `SELECT users.id, users.role FROM jengopro_sessions sessions
+       JOIN jengopro_users users ON users.id = sessions.user_id
+       WHERE sessions.token_hash = $1 AND sessions.expires_at > NOW() AND users.is_active = TRUE`,
+      [hashSessionToken(token)],
+    )
+    const account = session.rows[0]
+    if (!account) throw new RequestError(401, 'Your session expired. Sign in again.')
+
+    await database.query(
+      `INSERT INTO jengopro_account_settings (user_id) VALUES ($1)
+       ON CONFLICT (user_id) DO NOTHING`, [account.id],
+    )
+
+    if (request.method === 'PUT') {
+      const body = await readJson(request)
+      if (!body || typeof body !== 'object' || Array.isArray(body))
+        throw new RequestError(400, 'Enter valid account settings.')
+
+      const recoveryEmail = typeof body.recoveryEmail === 'string'
+        ? body.recoveryEmail.trim().toLowerCase() : ''
+      if (recoveryEmail.length > 254 ||
+          (recoveryEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail)))
+        throw new RequestError(400, 'Enter a valid recovery email address.')
+
+      if (typeof body.notifyProjectActivity !== 'boolean' ||
+          typeof body.notifyCommunityEvents !== 'boolean')
+        throw new RequestError(400, 'Choose valid notification preferences.')
+
+      if (body.visibility !== undefined &&
+          !['public', 'private'].includes(body.visibility))
+        throw new RequestError(400, 'Choose public or private visibility.')
+
+      if (body.visibility !== undefined && account.role !== 'contractor')
+        throw new RequestError(400, 'Directory visibility is only available for professional accounts.')
+
+      await database.query(
+        `UPDATE jengopro_account_settings
+         SET recovery_email = $1,
+             recovery_email_verified = CASE WHEN recovery_email = $1 THEN recovery_email_verified ELSE FALSE END,
+             notify_project_activity = $2,
+             notify_community_events = $3,
+             updated_at = NOW()
+         WHERE user_id = $4`,
+        [recoveryEmail, body.notifyProjectActivity, body.notifyCommunityEvents, account.id],
+      )
+
+      if (body.visibility !== undefined) {
+        await database.query(
+          `UPDATE jengopro_professional_profiles
+           SET visibility = $1, updated_at = NOW() WHERE user_id = $2`,
+          [body.visibility, account.id],
+        )
+      }
+    }
+
+    const result = await database.query(
+      `SELECT settings.recovery_email AS "recoveryEmail",
+         settings.recovery_email_verified AS "recoveryEmailVerified",
+         settings.notify_project_activity AS "notifyProjectActivity",
+         settings.notify_community_events AS "notifyCommunityEvents",
+         CASE WHEN users.role = 'contractor'
+           THEN COALESCE(profiles.visibility, 'public') ELSE NULL END AS visibility,
+         users.role
+       FROM jengopro_account_settings settings
+       JOIN jengopro_users users ON users.id = settings.user_id
+       LEFT JOIN jengopro_professional_profiles profiles ON profiles.user_id = users.id
+       WHERE settings.user_id = $1`,
+      [account.id],
+    )
+    sendJson(response, 200, { settings: result.rows[0] })
+    return
+  }
+
+  if (pathname === '/api/auth/password' && request.method === 'POST') {
+    const token = readSessionToken(request)
+    if (!token) throw new RequestError(401, 'Sign in to change your password.')
+    const body = await readJson(request)
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        typeof body.currentPassword !== 'string' || typeof body.newPassword !== 'string')
+      throw new RequestError(400, 'Enter your current and new passwords.')
+    if (body.newPassword.length < 12 || body.newPassword.length > 128)
+      throw new RequestError(400, 'Use a new password between 12 and 128 characters.')
+    if (body.currentPassword === body.newPassword)
+      throw new RequestError(400, 'Choose a password different from your current one.')
+
+    const database = await ensureAuthSchema()
+    const tokenHash = hashSessionToken(token)
+    const current = await database.query(
+      `SELECT users.id, users.password_hash
+       FROM jengopro_sessions sessions
+       JOIN jengopro_users users ON users.id = sessions.user_id
+       WHERE sessions.token_hash = $1 AND sessions.expires_at > NOW() AND users.is_active = TRUE`,
+      [tokenHash],
+    )
+    if (!current.rows[0]) throw new RequestError(401, 'Your session expired. Sign in again.')
+    if (!await verifyPassword(body.currentPassword, current.rows[0].password_hash))
+      throw new RequestError(400, 'Your current password is incorrect.')
+
+    const newHash = await hashPassword(body.newPassword)
+    await database.query(
+      'UPDATE jengopro_users SET password_hash = $1 WHERE id = $2',
+      [newHash, current.rows[0].id],
+    )
+    await database.query(
+      'DELETE FROM jengopro_sessions WHERE user_id = $1 AND token_hash <> $2',
+      [current.rows[0].id, tokenHash],
+    )
+    sendJson(response, 200, { message: 'Password updated. Other sessions have been signed out.' })
+    return
+  }
   if (pathname === '/api/auth/profile' && request.method === 'GET') {
     const token = readSessionToken(request)
     if (!token) throw new RequestError(401, 'Sign in to load your profile.')
@@ -537,7 +901,8 @@ async function handleAuth(request, response, pathname) {
     const tokenHash = hashSessionToken(token)
     try {
       const result = await database.query(
-        `UPDATE jengopro_users AS users
+        `WITH updated_user AS (
+         UPDATE jengopro_users AS users
          SET full_name = $1, username = $2, occupation = $3, area = $4, bio = $5,
            profile_photo_data = decode($6, 'base64'), profile_photo_mime = $7
          FROM jengopro_sessions AS sessions
@@ -545,8 +910,22 @@ async function handleAuth(request, response, pathname) {
            AND sessions.expires_at > NOW() AND users.is_active = TRUE
          RETURNING users.id, users.full_name, users.email, users.role, users.is_verified, users.created_at,
            users.username, users.occupation, users.area, users.bio, users.profile_photo_mime,
-           encode(users.profile_photo_data, 'base64') AS profile_photo_base64`,
-        [fullName, username, occupation, area, bio, photo.data?.toString('base64') ?? null, photo.mime, tokenHash],
+           encode(users.profile_photo_data, 'base64') AS profile_photo_base64
+        ), updated_profile AS (
+          INSERT INTO jengopro_professional_profiles
+            (id, user_id, display_name, occupation, area, bio, is_demo)
+          SELECT $9, users.id, users.full_name, users.occupation, users.area, users.bio, FALSE
+          FROM updated_user AS users WHERE users.role = 'contractor'
+          ON CONFLICT (user_id) DO UPDATE SET
+            display_name = EXCLUDED.display_name,
+            occupation = EXCLUDED.occupation,
+            area = EXCLUDED.area,
+            bio = EXCLUDED.bio,
+            updated_at = NOW()
+          RETURNING user_id
+        )
+        SELECT updated_user.* FROM updated_user`,
+        [fullName, username, occupation, area, bio, photo.data?.toString('base64') ?? null, photo.mime, tokenHash, randomUUID()],
       )
       if (!result.rows[0]) throw new RequestError(401, 'Your session expired. Sign in again to save your profile.')
       const row = result.rows[0]
@@ -606,6 +985,9 @@ async function handleAuth(request, response, pathname) {
     return
   }
   const body = await readJson(request)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new RequestError(400, 'Enter valid account details.')
+  }
   const email = normalizeEmail(body?.email)
   if (!checkAuthRateLimit(request, response, email)) return
   if (typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 128) {
@@ -615,32 +997,92 @@ async function handleAuth(request, response, pathname) {
 
   if (pathname === '/api/auth/register') {
     const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : ''
-    const role = body.role
+    const accountType = body.accountType
     if (fullName.length < 2 || fullName.length > 80) {
       throw new RequestError(400, 'Enter your name (2 to 80 characters).')
     }
-    const occupation = typeof body.occupation === 'string' ? body.occupation.trim() : 'Homeowner'
-    if (occupation.length < 2 || occupation.length > 80) {
-      throw new RequestError(400, 'Enter a role or persona (2 to 80 characters).')
+    if (!['client', 'professional'].includes(accountType)) {
+      throw new RequestError(400, 'Choose client or professional as your account type.')
     }
-    if (!['client', 'contractor'].includes(role)) {
-      throw new RequestError(400, 'Choose a valid account type.')
+    if (['role', 'isVerified', 'isActive', 'isDemo', 'visibility'].some((field) => Object.hasOwn(body, field))) {
+      throw new RequestError(400, 'Account role, verification, and visibility are managed by Jengopro.')
+    }
+    const occupation = body.occupation === undefined && accountType === 'client'
+      ? 'Homeowner'
+      : typeof body.occupation === 'string' ? body.occupation.trim() : ''
+    if (occupation.length < 2 || occupation.length > 80) {
+      throw new RequestError(400, 'Enter an occupation between 2 and 80 characters.')
+    }
+    const area = body.area === undefined ? '' : typeof body.area === 'string' ? body.area.trim() : null
+    const bio = body.bio === undefined ? '' : typeof body.bio === 'string' ? body.bio.trim() : null
+    const rateLabel = body.rateLabel === undefined ? '' : typeof body.rateLabel === 'string' ? body.rateLabel.trim() : null
+    if (area === null || area.length > 100) throw new RequestError(400, 'Area must be 100 characters or fewer.')
+    if (bio === null || bio.length > 300) throw new RequestError(400, 'Bio must be 300 characters or fewer.')
+    if (rateLabel === null || rateLabel.length > 120) throw new RequestError(400, 'Rate details must be 120 characters or fewer.')
+    let specialties = []
+    if (body.specialties !== undefined) {
+      if (!Array.isArray(body.specialties) || body.specialties.length > 12) {
+        throw new RequestError(400, 'Choose up to 12 professional specialties.')
+      }
+      specialties = body.specialties.map((specialty) => (
+        typeof specialty === 'string' ? specialty.trim() : ''
+      ))
+      if (specialties.some((specialty) => !specialty || specialty.length > 60)) {
+        throw new RequestError(400, 'Each specialty must be between 1 and 60 characters.')
+      }
+      specialties = [...new Set(specialties)]
     }
 
+    const role = accountType === 'professional' ? 'contractor' : 'client'
+    const userId = randomUUID()
+    const profileId = randomUUID()
+    const token = randomBytes(32).toString('base64url')
+    const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000)
     let result
     try {
       result = await database.query(
-        `INSERT INTO jengopro_users (id, full_name, email, password_hash, role, occupation)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, full_name, email, role, created_at`,
-        [randomUUID(), fullName, email, await hashPassword(body.password), role, occupation],
+        `WITH new_user AS (
+           INSERT INTO jengopro_users (id, full_name, email, password_hash, role, occupation, area, bio)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING id, full_name, email, role, is_verified, created_at
+         ), new_profile AS (
+           INSERT INTO jengopro_professional_profiles
+             (id, user_id, display_name, occupation, area, bio, specialties, rate_label, visibility, is_demo)
+           SELECT $9, users.id, users.full_name, $6, $7, $8, $10::text[], $11, 'public', FALSE
+           FROM new_user AS users WHERE users.role = 'contractor'
+           RETURNING user_id
+         ), new_session AS (
+           INSERT INTO jengopro_sessions (token_hash, user_id, expires_at)
+           SELECT $12, users.id, $13
+           FROM new_user AS users
+           WHERE users.role = 'client'
+             OR EXISTS (SELECT 1 FROM new_profile WHERE user_id = users.id)
+           RETURNING user_id
+         )
+         SELECT new_user.* FROM new_user
+         JOIN new_session ON new_session.user_id = new_user.id`,
+        [
+          userId,
+          fullName,
+          email,
+          await hashPassword(body.password),
+          role,
+          occupation,
+          area,
+          bio,
+          profileId,
+          specialties,
+          rateLabel,
+          hashSessionToken(token),
+          expiresAt,
+        ],
       )
     } catch (error) {
       if (error?.code === '23505') throw new RequestError(409, 'An account with that email already exists. Try signing in instead.')
       throw error
     }
-
-    await createSession(database, result.rows[0].id, response)
+    if (!result.rows[0]) throw new Error('Account registration did not return the created user.')
+    response.setHeader('Set-Cookie', sessionCookie(token))
     sendJson(response, 201, { user: publicUser(result.rows[0]) })
     return
   }
@@ -712,25 +1154,74 @@ function decodeVerificationDocuments(value) {
 }
 
 async function handleContractorApi(request, response, pathname) {
+  if (pathname.startsWith('/api/professionals/') && request.method === 'GET') {
+    const professionalId = pathname.slice('/api/professionals/'.length)
+
+    if (!/^[0-9a-f-]{36}$/i.test(professionalId)) {
+      throw new RequestError(400, 'Invalid professional profile ID.')
+    }
+
+    const database = await ensureAuthSchema()
+    const result = await database.query(
+      `SELECT profiles.id, profiles.user_id AS "userId",
+         COALESCE(users.full_name, profiles.display_name) AS "displayName",
+         COALESCE(users.occupation, profiles.occupation) AS occupation,
+         COALESCE(users.area, profiles.area) AS area,
+         COALESCE(users.bio, profiles.bio) AS bio,
+         profiles.specialties, profiles.rate_label AS "rateLabel",
+         COALESCE(users.is_verified, profiles.is_verified, FALSE) AS "isVerified",
+         profiles.is_demo AS "isDemo", profiles.visibility,
+         profiles.is_suspended AS "isSuspended",
+         profiles.is_featured AS "isFeatured"
+       FROM jengopro_professional_profiles AS profiles
+       LEFT JOIN jengopro_users AS users ON users.id = profiles.user_id
+       WHERE profiles.id = $1
+         AND profiles.visibility = 'public'
+         AND profiles.is_suspended = FALSE
+         AND (
+           profiles.is_demo = TRUE
+           OR (profiles.user_id IS NULL AND profiles.is_demo = FALSE)
+           OR (users.role = 'contractor' AND users.is_active = TRUE)
+         )
+       LIMIT 1`,
+      [professionalId],
+    )
+
+    if (!result.rows[0]) {
+      throw new RequestError(404, 'Professional profile not found.')
+    }
+
+    sendJson(response, 200, { professional: result.rows[0] })
+    return
+  }
+
   if (pathname === '/api/professionals' && request.method === 'GET') {
     const database = await ensureAuthSchema()
     const result = await database.query(
-      `SELECT id, full_name AS "fullName", occupation, area, bio, username
-       FROM jengopro_users
-       WHERE role = 'contractor' AND is_active = TRUE AND is_verified = TRUE
-       ORDER BY full_name LIMIT 100`,
+      `SELECT profiles.id, profiles.user_id AS "userId",
+         COALESCE(users.full_name, profiles.display_name) AS "displayName",
+         COALESCE(users.occupation, profiles.occupation) AS occupation,
+         COALESCE(users.area, profiles.area) AS area,
+         COALESCE(users.bio, profiles.bio) AS bio,
+         profiles.specialties, profiles.rate_label AS "rateLabel",
+         COALESCE(users.is_verified, profiles.is_verified, FALSE) AS "isVerified",
+         profiles.is_demo AS "isDemo", profiles.visibility,
+         profiles.is_suspended AS "isSuspended",
+         profiles.is_featured AS "isFeatured"
+       FROM jengopro_professional_profiles AS profiles
+       LEFT JOIN jengopro_users AS users ON users.id = profiles.user_id
+       WHERE profiles.visibility = 'public'
+         AND profiles.is_suspended = FALSE
+         AND (
+           profiles.is_demo = TRUE
+           OR (profiles.user_id IS NULL AND profiles.is_demo = FALSE)
+           OR (users.role = 'contractor' AND users.is_active = TRUE)
+         )
+       ORDER BY profiles.is_featured DESC, profiles.is_demo,
+         COALESCE(users.full_name, profiles.display_name)
+       LIMIT 100`,
     )
-    sendJson(response, 200, {
-      professionals: result.rows.map((row) => ({
-        id: row.id,
-        fullName: row.fullName,
-        occupation: row.occupation,
-        area: row.area,
-        bio: row.bio,
-        username: row.username,
-        photo: null,
-      })),
-    })
+    sendJson(response, 200, { professionals: result.rows })
     return
   }
 
@@ -738,9 +1229,12 @@ async function handleContractorApi(request, response, pathname) {
     const { database, user } = await requireUserRole(request, 'contractor')
     const [profile, verification, inquiries] = await Promise.all([
       database.query(
-        `SELECT occupation, area, bio, username, is_verified,
-          encode(profile_photo_data, 'base64') AS photo_base64, profile_photo_mime AS photo_mime
-         FROM jengopro_users WHERE id = $1`,
+        `SELECT users.occupation, users.area, users.bio, users.username, users.is_verified,
+          profiles.specialties, profiles.rate_label AS "rateLabel", profiles.visibility,
+          encode(users.profile_photo_data, 'base64') AS photo_base64, users.profile_photo_mime AS photo_mime
+         FROM jengopro_users AS users
+         LEFT JOIN jengopro_professional_profiles AS profiles ON profiles.user_id = users.id
+         WHERE users.id = $1`,
         [user.id],
       ),
       database.query(
@@ -782,6 +1276,9 @@ async function handleContractorApi(request, response, pathname) {
         area: profileRow.area,
         bio: profileRow.bio,
         username: profileRow.username,
+        specialties: profileRow.specialties ?? [],
+        rateLabel: profileRow.rateLabel ?? '',
+        visibility: profileRow.visibility ?? 'public',
         photo: profileRow.photo_base64 ? `data:${profileRow.photo_mime};base64,${profileRow.photo_base64}` : null,
       },
       verification: verification.rows[0] || null,
@@ -1399,6 +1896,652 @@ async function handlePublicSupport(request, response) {
   sendJson(response, 201, { received: true, requestId: result.rows[0].id, createdAt: result.rows[0].createdAt })
 }
 
+
+async function handleProjectsAssignmentsApi(request, response, pathname) {
+  const uuidPattern = /^[0-9a-f-]{36}$/i
+
+  // Administrator cancellation preserves assignment history and allows reassignment.
+  const adminCancelMatch = pathname.match(/^\/api\/admin\/jobs\/([0-9a-f-]{36})\/cancel$/i)
+  if (adminCancelMatch) {
+    const { database, user } = await getAdminSession(request)
+    if (request.method !== 'PATCH') {
+      sendJson(response, 405, { error: 'Method not allowed.' }, { Allow: 'PATCH' })
+      return
+    }
+
+    const assignmentId = adminCancelMatch[1]
+    const payload = await readJson(request)
+    const reason = typeof payload.reason === 'string' ? payload.reason.trim() : ''
+
+    if (reason.length < 3 || reason.length > 1000) {
+      throw new RequestError(400, 'Provide a cancellation reason between 3 and 1000 characters.')
+    }
+
+    const result = await database.query(
+      `WITH target AS MATERIALIZED (
+         SELECT a.id, a.project_id, a.status AS previous_status
+         FROM jengopro_job_assignments a
+         WHERE a.id = $1
+           AND a.status IN ('pending', 'accepted', 'in_progress', 'completion_submitted')
+         FOR UPDATE
+       ),
+       changed AS (
+         UPDATE jengopro_job_assignments a
+         SET status = 'cancelled',
+             cancelled_at = NOW(),
+             updated_at = NOW()
+         FROM target t
+         WHERE a.id = t.id
+         RETURNING a.id, a.project_id, t.previous_status
+       ),
+       project_changed AS (
+         UPDATE jengopro_projects p
+         SET status = 'open', updated_at = NOW()
+         FROM changed c
+         WHERE p.id = c.project_id
+           AND p.status IN ('assigned', 'in_progress')
+         RETURNING p.id
+       ),
+       activity AS (
+         INSERT INTO jengopro_assignment_updates
+           (id, assignment_id, author_id, update_type, message)
+         SELECT gen_random_uuid(), c.id, $2, 'admin_note', $3
+         FROM changed c
+         RETURNING id
+       ),
+       audit AS (
+         INSERT INTO jengopro_admin_audit
+           (id, actor_id, action, target_type, target_id, details)
+         SELECT gen_random_uuid(), $2, 'assignment_cancelled',
+                'job_assignment', c.id::text,
+                jsonb_build_object(
+                  'reason', $3,
+                  'previousStatus', c.previous_status,
+                  'newStatus', 'cancelled',
+                  'projectId', c.project_id
+                )
+         FROM changed c
+         RETURNING id
+       )
+       SELECT c.id, c.project_id AS "projectId",
+              c.previous_status AS "previousStatus",
+              'cancelled' AS status
+       FROM changed c`,
+      [assignmentId, user.id, reason],
+    )
+
+    if (!result.rows[0]) {
+      const existing = await database.query(
+        'SELECT id, status FROM jengopro_job_assignments WHERE id = $1',
+        [assignmentId],
+      )
+      if (!existing.rows[0]) throw new RequestError(404, 'Assignment not found.')
+      throw new RequestError(409, 'This assignment is no longer active and cannot be cancelled.')
+    }
+
+    sendJson(response, 200, {
+      assignment: result.rows[0],
+      message: 'Assignment cancelled. The project is available for reassignment.',
+    })
+    return
+  }
+
+  // Admin job-management endpoints.
+  if (pathname === '/api/admin/jobs') {
+    const { database, user } = await getAdminSession(request)
+
+    if (request.method === 'GET') {
+      const [projects, professionals, assignments] = await Promise.all([
+        database.query(
+          `SELECT p.id, p.client_id AS "clientId", p.title, p.description,
+             p.project_type AS "projectType", p.location,
+             p.budget_min AS "budgetMin", p.budget_max AS "budgetMax",
+             p.target_start_date AS "targetStartDate", p.status,
+             p.created_at AS "createdAt", u.full_name AS "clientName",
+             u.email AS "clientEmail"
+           FROM jengopro_projects p
+           JOIN jengopro_users u ON u.id = p.client_id
+           ORDER BY p.updated_at DESC LIMIT 250`
+        ),
+        database.query(
+          `SELECT pp.id AS "profileId", pp.user_id AS "userId",
+             COALESCE(u.full_name, pp.display_name) AS name,
+             u.email, COALESCE(u.occupation, pp.occupation) AS occupation,
+             COALESCE(u.area, pp.area) AS area, pp.specialties,
+             pp.rate_label AS "rateLabel"
+           FROM jengopro_professional_profiles pp
+           JOIN jengopro_users u ON u.id = pp.user_id
+           WHERE u.role = 'contractor' AND u.is_active = TRUE
+             AND u.is_verified = TRUE AND pp.is_verified = TRUE
+             AND pp.is_suspended = FALSE AND pp.visibility = 'public'
+             AND pp.is_demo = FALSE
+           ORDER BY u.full_name ASC`
+        ),
+        database.query(
+          `SELECT a.id, a.project_id AS "projectId", a.professional_user_id AS "professionalUserId",
+             a.professional_profile_id AS "professionalProfileId",
+             a.scope, a.agreed_amount AS "agreedAmount", a.status,
+             a.response_note AS "responseNote", a.rejection_reason AS "rejectionReason",
+             a.assigned_at AS "assignedAt", a.updated_at AS "updatedAt",
+             p.title AS "projectTitle", p.location,
+             c.full_name AS "clientName", pro.full_name AS "professionalName",
+             pro.email AS "professionalEmail"
+           FROM jengopro_job_assignments a
+           JOIN jengopro_projects p ON p.id = a.project_id
+           JOIN jengopro_users c ON c.id = p.client_id
+           JOIN jengopro_users pro ON pro.id = a.professional_user_id
+           ORDER BY a.updated_at DESC LIMIT 300`
+        ),
+      ])
+      sendJson(response, 200, {
+        projects: projects.rows,
+        professionals: professionals.rows,
+        assignments: assignments.rows,
+      })
+      return
+    }
+
+    if (request.method === 'POST') {
+      const body = await readJson(request)
+      const projectId = String(body?.projectId || '')
+      const profileId = String(body?.professionalProfileId || '')
+      const scope = typeof body?.scope === 'string' ? body.scope.trim() : ''
+      const agreedAmount = body?.agreedAmount === '' || body?.agreedAmount == null
+        ? null : Number(body.agreedAmount)
+
+      if (!uuidPattern.test(projectId) || !uuidPattern.test(profileId)) {
+        throw new RequestError(400, 'Choose a valid project and professional.')
+      }
+      if (scope.length > 5000) throw new RequestError(400, 'Assignment scope is too long.')
+      if (agreedAmount !== null && (!Number.isFinite(agreedAmount) || agreedAmount < 0)) {
+        throw new RequestError(400, 'Enter a valid non-negative agreed amount.')
+      }
+
+      const rawMilestones = Array.isArray(body?.milestones) ? body.milestones : []
+      if (rawMilestones.length > 30) throw new RequestError(400, 'An assignment can have at most 30 milestones.')
+      const milestones = rawMilestones.map((item, index) => ({
+        title: String(item?.title || '').trim().slice(0, 120),
+        description: String(item?.description || '').trim().slice(0, 2000),
+        dueDate: item?.dueDate ? String(item.dueDate) : null,
+        sequenceNumber: index + 1,
+      })).filter((item) => item.title.length >= 2)
+
+      const assignmentId = randomUUID()
+      const result = await database.query(
+        `WITH eligible AS (
+           SELECT p.id AS project_id, pp.id AS profile_id, pp.user_id AS professional_user_id
+           FROM jengopro_projects p
+           JOIN jengopro_professional_profiles pp ON pp.id = $2
+           JOIN jengopro_users pro ON pro.id = pp.user_id
+           WHERE p.id = $1 AND p.status IN ('open', 'assigned')
+             AND pro.role = 'contractor' AND pro.is_active = TRUE
+             AND pro.is_verified = TRUE AND pp.is_verified = TRUE
+             AND pp.is_suspended = FALSE AND pp.visibility = 'public'
+             AND pp.is_demo = FALSE AND pp.user_id IS NOT NULL
+             AND NOT EXISTS (
+               SELECT 1 FROM jengopro_job_assignments existing
+               WHERE existing.project_id = p.id
+                 AND existing.status IN ('pending','accepted','in_progress','completion_submitted')
+             )
+         ),
+         created AS (
+           INSERT INTO jengopro_job_assignments
+             (id, project_id, professional_profile_id, professional_user_id,
+              assigned_by, scope, agreed_amount, status)
+           SELECT $3, project_id, profile_id, professional_user_id,
+                  $4, $5, $6, 'pending'
+           FROM eligible
+           RETURNING *
+         ),
+         project_update AS (
+           UPDATE jengopro_projects SET status = 'assigned', updated_at = NOW()
+           WHERE id IN (SELECT project_id FROM created) RETURNING id
+         ),
+         milestone_rows AS (
+           SELECT *
+           FROM jsonb_to_recordset($7::jsonb) AS m(
+             id UUID, title VARCHAR(120), description TEXT,
+             sequence_number INTEGER, due_date DATE
+           )
+         ),
+         inserted_milestones AS (
+           INSERT INTO jengopro_assignment_milestones
+             (id, assignment_id, title, description, sequence_number, due_date)
+           SELECT m.id, $3, m.title, m.description, m.sequence_number, m.due_date
+           FROM milestone_rows m
+           CROSS JOIN created
+           RETURNING id
+         ),
+         initial_update AS (
+           INSERT INTO jengopro_assignment_updates
+             (id, assignment_id, author_id, update_type, message)
+           SELECT $8, $3, $4, 'response', 'Assignment created by an administrator.'
+           FROM created
+           RETURNING id
+         )
+         SELECT created.id, created.project_id AS "projectId",
+           created.professional_user_id AS "professionalUserId",
+           created.status, created.assigned_at AS "assignedAt"
+         FROM created`,
+        [
+          projectId, profileId, assignmentId, user.id, scope, agreedAmount,
+          JSON.stringify(milestones.map((milestone) => ({
+            id: randomUUID(),
+            title: milestone.title,
+            description: milestone.description,
+            sequence_number: milestone.sequenceNumber,
+            due_date: milestone.dueDate,
+          }))),
+          randomUUID(),
+        ],
+      )
+
+      if (!result.rows[0]) {
+        const projectCheck = await database.query(
+          `SELECT p.id, p.status,
+             EXISTS(SELECT 1 FROM jengopro_job_assignments a
+                    WHERE a.project_id = p.id AND a.status IN
+                    ('pending','accepted','in_progress','completion_submitted')) AS has_active
+           FROM jengopro_projects p WHERE p.id = $1`,
+          [projectId],
+        )
+        if (!projectCheck.rows[0]) throw new RequestError(404, 'Project not found.')
+        if (projectCheck.rows[0].has_active) throw new RequestError(409, 'This project already has an active assignment.')
+        throw new RequestError(409, 'The project or professional is not eligible for assignment. Check the project status and professional verification.')
+      }
+
+      await writeAdminAudit(database, user.id, 'job_assignment_created', 'job_assignment', assignmentId, {
+        projectId, professionalProfileId: profileId, milestoneCount: milestones.length,
+      })
+
+      sendJson(response, 201, { assignment: result.rows[0] })
+      return
+    }
+
+    throw new RequestError(405, 'Method not allowed.')
+  }
+
+  // Client project creation and project listing.
+  if (pathname === '/api/projects') {
+    const { database, user } = await getAuthenticatedUser(request)
+
+    if (request.method === 'GET') {
+      if (user.role !== 'client') throw new RequestError(403, 'A client account is required to view projects.')
+      const result = await database.query(
+        `SELECT p.id, p.title, p.description, p.project_type AS "projectType",
+           p.location, p.budget_min AS "budgetMin", p.budget_max AS "budgetMax",
+           p.target_start_date AS "targetStartDate", p.status,
+           p.created_at AS "createdAt", p.updated_at AS "updatedAt",
+           a.id AS "assignmentId", a.status AS "assignmentStatus",
+           a.scope AS "assignmentScope", a.agreed_amount AS "agreedAmount",
+           pro.full_name AS "professionalName",
+           COALESCE((SELECT up.progress_percent
+             FROM jengopro_assignment_updates up
+             WHERE up.assignment_id = a.id AND up.progress_percent IS NOT NULL
+             ORDER BY up.created_at DESC, up.id DESC LIMIT 1), 0) AS progress
+         FROM jengopro_projects p
+         LEFT JOIN LATERAL (
+           SELECT * FROM jengopro_job_assignments ja
+           WHERE ja.project_id = p.id ORDER BY ja.assigned_at DESC LIMIT 1
+         ) a ON TRUE
+         LEFT JOIN jengopro_users pro ON pro.id = a.professional_user_id
+         WHERE p.client_id = $1 ORDER BY p.updated_at DESC`,
+        [user.id],
+      )
+      sendJson(response, 200, { projects: result.rows })
+      return
+    }
+
+    if (request.method === 'POST') {
+      if (user.role !== 'client') throw new RequestError(403, 'A client account is required to create a project.')
+      const body = await readJson(request)
+      const title = typeof body?.title === 'string' ? body.title.trim() : ''
+      const description = typeof body?.description === 'string' ? body.description.trim() : ''
+      const projectType = typeof body?.projectType === 'string' ? body.projectType.trim() : ''
+      const location = typeof body?.location === 'string' ? body.location.trim() : ''
+      const budgetMin = body?.budgetMin === '' || body?.budgetMin == null ? null : Number(body.budgetMin)
+      const budgetMax = body?.budgetMax === '' || body?.budgetMax == null ? null : Number(body.budgetMax)
+      const targetStartDate = body?.targetStartDate ? String(body.targetStartDate) : null
+
+      if (title.length < 3 || title.length > 120) throw new RequestError(400, 'Project title must be between 3 and 120 characters.')
+      if (description.length > 5000) throw new RequestError(400, 'Project description is too long.')
+      if (projectType.length < 2 || projectType.length > 80) throw new RequestError(400, 'Enter a valid project type.')
+      if (location.length < 2 || location.length > 160) throw new RequestError(400, 'Enter a project location.')
+      if ([budgetMin, budgetMax].some((v) => v !== null && (!Number.isFinite(v) || v < 0))) {
+        throw new RequestError(400, 'Budgets must be valid non-negative amounts.')
+      }
+      if (budgetMin !== null && budgetMax !== null && budgetMax < budgetMin) {
+        throw new RequestError(400, 'Maximum budget cannot be lower than minimum budget.')
+      }
+      if (targetStartDate && !/^\d{4}-\d{2}-\d{2}$/.test(targetStartDate)) {
+        throw new RequestError(400, 'Enter a valid target start date.')
+      }
+
+      const id = randomUUID()
+      const result = await database.query(
+        `INSERT INTO jengopro_projects
+           (id, client_id, title, description, project_type, location,
+            budget_min, budget_max, target_start_date)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING id, title, description, project_type AS "projectType",
+           location, budget_min AS "budgetMin", budget_max AS "budgetMax",
+           target_start_date AS "targetStartDate", status, created_at AS "createdAt"`,
+        [id, user.id, title, description, projectType, location,
+         budgetMin, budgetMax, targetStartDate],
+      )
+      sendJson(response, 201, { project: result.rows[0] })
+      return
+    }
+
+    throw new RequestError(405, 'Method not allowed.')
+  }
+
+  // Assignment list and status/progress transitions.
+  if (pathname === '/api/assignments' && request.method === 'GET') {
+    const { database, user } = await getAuthenticatedUser(request)
+    if (!['client', 'contractor'].includes(user.role)) {
+      throw new RequestError(403, 'This account cannot view job assignments.')
+    }
+    const filterColumn = user.role === 'contractor' ? 'a.professional_user_id' : 'p.client_id'
+    const result = await database.query(
+      `SELECT a.id, a.project_id AS "projectId", a.status, a.scope,
+         a.agreed_amount AS "agreedAmount", a.response_note AS "responseNote",
+         a.rejection_reason AS "rejectionReason", a.assigned_at AS "assignedAt",
+         a.responded_at AS "respondedAt", a.started_at AS "startedAt",
+         a.completion_submitted_at AS "completionSubmittedAt",
+         a.completed_at AS "completedAt",
+         p.title AS "projectTitle", p.description AS "projectDescription",
+         p.project_type AS "projectType", p.location,
+         c.full_name AS "clientName", pro.full_name AS "professionalName",
+         COALESCE((SELECT up.progress_percent FROM jengopro_assignment_updates up
+                   WHERE up.assignment_id = a.id AND up.progress_percent IS NOT NULL
+                   ORDER BY up.created_at DESC, up.id DESC LIMIT 1), 0) AS progress,
+         COALESCE((SELECT json_agg(json_build_object(
+             'id', m.id, 'title', m.title, 'description', m.description,
+             'sequenceNumber', m.sequence_number, 'status', m.status,
+             'dueDate', m.due_date, 'completedAt', m.completed_at)
+             ORDER BY m.sequence_number)
+           FROM jengopro_assignment_milestones m WHERE m.assignment_id = a.id), '[]'::json) AS milestones,
+         COALESCE((SELECT json_agg(json_build_object(
+             'id', u.id, 'message', u.message, 'updateType', u.update_type,
+             'progressPercent', u.progress_percent, 'createdAt', u.created_at,
+             'authorName', author.full_name)
+             ORDER BY u.created_at DESC)
+           FROM (SELECT * FROM jengopro_assignment_updates
+                 WHERE assignment_id = a.id ORDER BY created_at DESC LIMIT 30) u
+           JOIN jengopro_users author ON author.id = u.author_id), '[]'::json) AS updates
+       FROM jengopro_job_assignments a
+       JOIN jengopro_projects p ON p.id = a.project_id
+       JOIN jengopro_users c ON c.id = p.client_id
+       JOIN jengopro_users pro ON pro.id = a.professional_user_id
+       WHERE ${filterColumn} = $1
+       ORDER BY a.updated_at DESC`,
+      [user.id],
+    )
+    sendJson(response, 200, { assignments: result.rows })
+    return
+  }
+
+  const match = pathname.match(/^\/api\/assignments\/([0-9a-f-]{36})$/i)
+  if (match && request.method === 'PATCH') {
+    const assignmentId = match[1]
+    const { database, user } = await getAuthenticatedUser(request)
+    const body = await readJson(request)
+    const action = String(body?.action || '')
+    const current = await database.query(
+      `SELECT a.*, p.client_id
+       FROM jengopro_job_assignments a
+       JOIN jengopro_projects p ON p.id = a.project_id
+       WHERE a.id = $1`,
+      [assignmentId],
+    )
+    const assignment = current.rows[0]
+    if (!assignment) throw new RequestError(404, 'Assignment not found.')
+
+    const isProfessional = user.role === 'contractor' && assignment.professional_user_id === user.id
+    const isClient = user.role === 'client' && assignment.client_id === user.id
+    if (!isProfessional && !isClient) throw new RequestError(403, 'You cannot update this assignment.')
+
+    if (action === 'milestone') {
+      if (!isProfessional || assignment.status !== 'in_progress') {
+        throw new RequestError(403, 'Only the assigned professional can update milestones while work is in progress.')
+      }
+
+      const milestoneId = String(body?.milestoneId || '')
+      const milestoneStatus = String(body?.status || '')
+      const milestoneMessage = typeof body?.message === 'string'
+        ? body.message.trim().slice(0, 1000)
+        : ''
+
+      if (!uuidPattern.test(milestoneId)) {
+        throw new RequestError(400, 'Choose a valid assignment milestone.')
+      }
+      if (!['in_progress', 'completed'].includes(milestoneStatus)) {
+        throw new RequestError(400, 'Choose a valid milestone status.')
+      }
+
+      const milestoneResult = await database.query(
+        `WITH changed AS (
+           UPDATE jengopro_assignment_milestones m
+           SET status = $3,
+               completed_at = CASE WHEN $3 = 'completed' THEN NOW() ELSE NULL END,
+               updated_at = NOW()
+           WHERE m.id = $2
+             AND m.assignment_id = $1
+             AND m.status <> 'completed'
+             AND EXISTS (
+               SELECT 1
+               FROM jengopro_job_assignments a
+               WHERE a.id = $1
+                 AND a.professional_user_id = $4
+                 AND a.status = 'in_progress'
+             )
+             AND (
+               ($3 = 'in_progress' AND m.status = 'pending')
+               OR ($3 = 'completed' AND m.status = 'in_progress')
+             )
+             AND (
+               $3 <> 'in_progress'
+               OR NOT EXISTS (
+                 SELECT 1
+                 FROM jengopro_assignment_milestones earlier
+                 WHERE earlier.assignment_id = m.assignment_id
+                   AND earlier.sequence_number < m.sequence_number
+                   AND earlier.status <> 'completed'
+               )
+             )
+           RETURNING m.id, m.title, m.status, m.due_date AS "dueDate",
+             m.completed_at AS "completedAt"
+         ),
+         activity AS (
+           INSERT INTO jengopro_assignment_updates
+             (id, assignment_id, author_id, milestone_id, update_type, message)
+           SELECT $6, $1, $4, changed.id, 'milestone',
+             COALESCE(NULLIF($5, ''), 'Milestone "' || changed.title || '" marked ' || REPLACE(changed.status, '_', ' ') || '.')
+           FROM changed
+           RETURNING id
+         )
+         SELECT * FROM changed`,
+        [assignmentId, milestoneId, milestoneStatus, user.id, milestoneMessage, randomUUID()],
+      )
+
+      if (!milestoneResult.rows[0]) {
+        throw new RequestError(409, 'That milestone cannot be updated. Refresh and check its current status.')
+      }
+
+      sendJson(response, 200, {
+        milestone: milestoneResult.rows[0],
+        message: 'Milestone updated.',
+      })
+      return
+    }
+
+    let updateType = 'response'
+    let message = ''
+    let progress = null
+    let note = ''
+    let expectedStatus = assignment.status
+
+    if (action === 'accept' || action === 'reject') {
+      expectedStatus = 'pending'
+      if (!isProfessional || assignment.status !== expectedStatus) {
+        throw new RequestError(409, 'This assignment is no longer awaiting your response.')
+      }
+
+      if (action === 'reject') {
+        note = typeof body?.reason === 'string' ? body.reason.trim() : ''
+        if (note.length < 3 || note.length > 1000) {
+          throw new RequestError(400, 'Provide a rejection reason between 3 and 1,000 characters.')
+        }
+        message = `Assignment declined: ${note}`
+      } else {
+        note = typeof body?.note === 'string' ? body.note.trim().slice(0, 1000) : ''
+        message = 'Professional accepted the assignment.'
+      }
+    } else if (action === 'start') {
+      expectedStatus = 'accepted'
+      if (!isProfessional || assignment.status !== expectedStatus) {
+        throw new RequestError(409, 'Only an accepted assignment can be started by its assigned professional.')
+      }
+      updateType = 'progress'
+      message = 'Work has started.'
+    } else if (action === 'progress') {
+      expectedStatus = 'in_progress'
+      if (!isProfessional || assignment.status !== expectedStatus) {
+        throw new RequestError(409, 'Progress can be added only to an assignment in progress.')
+      }
+      progress = Number(body?.progressPercent)
+      message = typeof body?.message === 'string' ? body.message.trim() : ''
+      if (!Number.isInteger(progress) || progress < 0 || progress > 99) {
+        throw new RequestError(400, 'Progress must be a whole number between 0 and 99. Use completion submission when work is finished.')
+      }
+      if (message.length < 3 || message.length > 2000) {
+        throw new RequestError(400, 'Enter a progress update between 3 and 2,000 characters.')
+      }
+      updateType = 'progress'
+    } else if (action === 'submit_completion') {
+      expectedStatus = 'in_progress'
+      if (!isProfessional || assignment.status !== expectedStatus) {
+        throw new RequestError(409, 'Only work in progress can be submitted for completion.')
+      }
+      updateType = 'completion'
+      message = typeof body?.message === 'string' && body.message.trim()
+        ? body.message.trim().slice(0, 2000)
+        : 'Professional submitted the work for client review.'
+    } else if (action === 'confirm_completion') {
+      expectedStatus = 'completion_submitted'
+      if (!isClient || assignment.status !== expectedStatus) {
+        throw new RequestError(409, 'Only the project client can confirm submitted work.')
+      }
+      updateType = 'completion'
+      message = 'Client confirmed project completion.'
+    } else {
+      throw new RequestError(400, 'Choose a supported assignment action.')
+    }
+
+    // A single PostgreSQL statement commits the assignment transition,
+    // corresponding project transition and activity entry atomically.
+    const transition = await database.query(
+      `WITH changed AS (
+         UPDATE jengopro_job_assignments
+         SET status = CASE $3
+               WHEN 'accept' THEN 'accepted'
+               WHEN 'reject' THEN 'rejected'
+               WHEN 'start' THEN 'in_progress'
+               WHEN 'submit_completion' THEN 'completion_submitted'
+               WHEN 'confirm_completion' THEN 'completed'
+               ELSE status
+             END,
+             rejection_reason = CASE WHEN $3 = 'reject' THEN $4 ELSE rejection_reason END,
+             response_note = CASE WHEN $3 IN ('accept', 'reject') THEN $4 ELSE response_note END,
+             responded_at = CASE WHEN $3 IN ('accept', 'reject') THEN NOW() ELSE responded_at END,
+             started_at = CASE WHEN $3 = 'start' THEN NOW() ELSE started_at END,
+             completion_submitted_at = CASE WHEN $3 = 'submit_completion' THEN NOW() ELSE completion_submitted_at END,
+             completed_at = CASE WHEN $3 = 'confirm_completion' THEN NOW() ELSE completed_at END,
+             updated_at = NOW()
+         WHERE id = $1
+           AND status = $5
+           AND (
+             $3 <> 'submit_completion'
+             OR NOT EXISTS (
+               SELECT 1
+               FROM jengopro_assignment_milestones m
+               WHERE m.assignment_id = jengopro_job_assignments.id
+                 AND m.status <> 'completed'
+             )
+           )
+           AND (
+             $3 <> 'progress'
+             OR $8 >= COALESCE((
+               SELECT up.progress_percent
+               FROM jengopro_assignment_updates up
+               WHERE up.assignment_id = jengopro_job_assignments.id
+                 AND up.progress_percent IS NOT NULL
+               ORDER BY up.created_at DESC, up.id DESC
+               LIMIT 1
+             ), 0)
+           )
+           AND (
+             $3 NOT IN ('reject', 'start', 'confirm_completion')
+             OR EXISTS (
+               SELECT 1
+               FROM jengopro_projects p
+               WHERE p.id = jengopro_job_assignments.project_id
+                 AND (
+                   ($3 = 'reject' AND p.status = 'assigned')
+                   OR ($3 = 'start' AND p.status = 'assigned')
+                   OR ($3 = 'confirm_completion' AND p.status = 'in_progress')
+                 )
+             )
+           )
+         RETURNING id, project_id, status, updated_at
+       ),
+       project_changed AS (
+         UPDATE jengopro_projects p
+         SET status = CASE $3
+               WHEN 'reject' THEN 'open'
+               WHEN 'start' THEN 'in_progress'
+               WHEN 'confirm_completion' THEN 'completed'
+               ELSE p.status
+             END,
+             updated_at = NOW()
+         WHERE p.id = (SELECT project_id FROM changed)
+           AND $3 IN ('reject', 'start', 'confirm_completion')
+         RETURNING p.id
+       ),
+       activity AS (
+         INSERT INTO jengopro_assignment_updates
+           (id, assignment_id, author_id, update_type, message, progress_percent)
+         SELECT $9, id, $2, $6, $7, $8
+         FROM changed
+         RETURNING id
+       )
+       SELECT id, status, updated_at AS "updatedAt"
+       FROM changed`,
+      [
+        assignmentId,
+        user.id,
+        action,
+        note,
+        expectedStatus,
+        updateType,
+        message,
+        progress,
+        randomUUID(),
+      ],
+    )
+
+    if (!transition.rows[0]) {
+      throw new RequestError(409, 'This assignment or project changed before your update could be saved. Refresh and try again.')
+    }
+
+    sendJson(response, 200, { assignment: transition.rows[0], message: 'Assignment updated.' })
+    return
+  }
+
+  throw new RequestError(404, 'Not found.')
+}
+
 async function handleAdminApi(request, response, pathname) {
   if (pathname === '/api/admin/bootstrap' && request.method === 'GET') {
     const database = await ensureAuthSchema()
@@ -1465,6 +2608,316 @@ async function handleAdminApi(request, response, pathname) {
   }
 
   const { database, user } = await getAdminSession(request)
+
+  if (pathname === '/api/admin/professionals' && request.method === 'GET') {
+    const result = await database.query(
+      `SELECT id, display_name AS "displayName", occupation, area,
+         bio, specialties, rate_label AS "rateLabel",
+         created_at AS "createdAt",
+         is_verified AS "isVerified",
+         is_suspended AS "isSuspended",
+         is_featured AS "isFeatured",
+         visibility, is_demo AS "isDemo", user_id AS "userId"
+       FROM jengopro_professional_profiles
+       WHERE user_id IS NULL AND is_demo = FALSE
+       ORDER BY created_at DESC
+       LIMIT 200`
+    )
+
+    sendJson(response, 200, { professionals: result.rows })
+    return
+  }
+
+  if (pathname === '/api/admin/professionals' && request.method === 'POST') {
+    const body = await readJson(request)
+
+    const displayName = typeof body?.displayName === 'string'
+      ? body.displayName.trim() : ''
+    const occupation = typeof body?.occupation === 'string'
+      ? body.occupation.trim() : ''
+    const area = typeof body?.area === 'string'
+      ? body.area.trim() : ''
+    const bio = typeof body?.bio === 'string'
+      ? body.bio.trim() : ''
+    const rateLabel = typeof body?.rateLabel === 'string'
+      ? body.rateLabel.trim() : ''
+
+    const specialties = Array.isArray(body?.specialties)
+      ? body.specialties.map((item) =>
+          typeof item === 'string' ? item.trim() : ''
+        )
+      : []
+
+    if (displayName.length < 2 || displayName.length > 80) {
+      throw new RequestError(400, 'Enter a professional name between 2 and 80 characters.')
+    }
+
+    if (occupation.length < 2 || occupation.length > 80) {
+      throw new RequestError(400, 'Enter an occupation between 2 and 80 characters.')
+    }
+
+    if (area.length < 2 || area.length > 100) {
+      throw new RequestError(400, 'Enter a location between 2 and 100 characters.')
+    }
+
+    if (bio.length > 300 || rateLabel.length > 120) {
+      throw new RequestError(400, 'The bio or rate description exceeds its character limit.')
+    }
+
+    if (
+      specialties.length > 12 ||
+      specialties.some((item) => !item || item.length > 60)
+    ) {
+      throw new RequestError(400, 'Enter up to 12 specialties, each between 1 and 60 characters.')
+    }
+
+    const duplicate = await database.query(
+      `SELECT id
+       FROM jengopro_professional_profiles
+       WHERE user_id IS NULL
+         AND LOWER(display_name) = LOWER($1)
+         AND LOWER(occupation) = LOWER($2)
+       LIMIT 1`,
+      [displayName, occupation],
+    )
+
+    if (duplicate.rows[0]) {
+      throw new RequestError(409, 'A professional with this name and occupation already exists.')
+    }
+
+    const id = randomUUID()
+
+    const result = await database.query(
+      `INSERT INTO jengopro_professional_profiles
+        (id, user_id, display_name, occupation, area, bio,
+         specialties, rate_label, visibility, is_demo)
+       VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, 'public', FALSE)
+       RETURNING id, display_name AS "displayName", occupation, area,
+         bio, specialties, rate_label AS "rateLabel",
+         created_at AS "createdAt"`,
+      [id, displayName, occupation, area, bio, specialties, rateLabel],
+    )
+
+    await writeAdminAudit(
+      database,
+      user.id,
+      'professional.created',
+      'professional_profile',
+      id,
+      { displayName, occupation, area },
+    )
+
+    sendJson(response, 201, {
+      professional: {
+        ...result.rows[0],
+        userId: null,
+        isVerified: false,
+        isDemo: false,
+      },
+    })
+
+    return
+  }
+
+  const professionalMatch = pathname.match(
+    /^\/api\/admin\/professionals\/([0-9a-f-]{36})$/i
+  )
+
+  if (professionalMatch && request.method === 'PATCH') {
+    const body = await readJson(request)
+    const profileId = professionalMatch[1]
+    const has = (key) => Object.prototype.hasOwnProperty.call(body || {}, key)
+
+    const readText = (key) => {
+      if (!has(key)) return null
+      if (typeof body[key] !== 'string') {
+        throw new RequestError(400, `${key} must be text.`)
+      }
+      return body[key].trim()
+    }
+
+    const displayName = readText('displayName')
+    const occupation = readText('occupation')
+    const area = readText('area')
+    const bio = readText('bio')
+    const rateLabel = readText('rateLabel')
+
+    if (displayName !== null && (displayName.length < 2 || displayName.length > 80)) {
+      throw new RequestError(400, 'The name must be between 2 and 80 characters.')
+    }
+    if (occupation !== null && (occupation.length < 2 || occupation.length > 80)) {
+      throw new RequestError(400, 'The occupation must be between 2 and 80 characters.')
+    }
+    if (area !== null && (area.length < 2 || area.length > 100)) {
+      throw new RequestError(400, 'The location must be between 2 and 100 characters.')
+    }
+    if (bio !== null && bio.length > 300) {
+      throw new RequestError(400, 'The bio cannot exceed 300 characters.')
+    }
+    if (rateLabel !== null && rateLabel.length > 120) {
+      throw new RequestError(400, 'The rate description cannot exceed 120 characters.')
+    }
+
+    let specialties = null
+    if (has('specialties')) {
+      if (!Array.isArray(body.specialties)) {
+        throw new RequestError(400, 'Specialties must be a list.')
+      }
+      specialties = body.specialties.map((item) =>
+        typeof item === 'string' ? item.trim() : ''
+      )
+      if (specialties.length > 12 || specialties.some((item) => !item || item.length > 60)) {
+        throw new RequestError(400, 'Enter up to 12 specialties, each no longer than 60 characters.')
+      }
+    }
+
+    const visibility = has('visibility') ? body.visibility : null
+    if (visibility !== null && !['public', 'private'].includes(visibility)) {
+      throw new RequestError(400, 'Visibility must be public or private.')
+    }
+
+    for (const key of ['isVerified', 'isSuspended', 'isFeatured']) {
+      if (has(key) && typeof body[key] !== 'boolean') {
+        throw new RequestError(400, `${key} must be true or false.`)
+      }
+    }
+
+    const result = await database.query(
+      `UPDATE jengopro_professional_profiles
+       SET display_name = COALESCE($2, display_name),
+           occupation = COALESCE($3, occupation),
+           area = COALESCE($4, area),
+           bio = COALESCE($5, bio),
+           rate_label = COALESCE($6, rate_label),
+           specialties = COALESCE($7::text[], specialties),
+           visibility = COALESCE($8, visibility),
+           is_verified = COALESCE($9, is_verified),
+           is_suspended = COALESCE($10, is_suspended),
+           is_featured = COALESCE($11, is_featured),
+           updated_at = NOW()
+       WHERE id = $1 AND user_id IS NULL AND is_demo = FALSE
+       RETURNING id, display_name AS "displayName", occupation, area,
+         bio, specialties, rate_label AS "rateLabel",
+         created_at AS "createdAt",
+         is_verified AS "isVerified",
+         is_suspended AS "isSuspended",
+         is_featured AS "isFeatured",
+         visibility, is_demo AS "isDemo", user_id AS "userId"`,
+      [
+        profileId, displayName, occupation, area, bio, rateLabel,
+        specialties, visibility,
+        has('isVerified') ? body.isVerified : null,
+        has('isSuspended') ? body.isSuspended : null,
+        has('isFeatured') ? body.isFeatured : null,
+      ],
+    )
+
+    if (!result.rows[0]) {
+      throw new RequestError(404, 'The manually managed professional profile was not found.')
+    }
+
+    await writeAdminAudit(
+      database,
+      user.id,
+      'professional.updated',
+      'professional_profile',
+      profileId,
+      {
+        changedFields: Object.keys(body || {}),
+        displayName: result.rows[0].displayName,
+      },
+    )
+
+    sendJson(response, 200, { professional: result.rows[0] })
+    return
+  }
+
+  if (pathname === '/api/admin/inquiries' && request.method === 'GET') {
+    const status = new URL(request.url || '/', 'http://localhost')
+      .searchParams.get('status') || 'all'
+
+    if (!['all', 'open', 'closed'].includes(status)) {
+      throw new RequestError(400, 'Choose a valid inquiry status filter.')
+    }
+
+    const result = await database.query(
+      `SELECT inquiries.id, inquiries.subject,
+        inquiries.project_type AS "projectType",
+        inquiries.location, inquiries.status,
+        inquiries.created_at AS "createdAt",
+        inquiries.updated_at AS "updatedAt",
+        clients.full_name AS "clientName",
+        clients.email AS "clientEmail",
+        contractors.full_name AS "contractorName",
+        contractors.email AS "contractorEmail",
+        latest.body AS "lastMessage",
+        latest.created_at AS "lastMessageAt"
+       FROM jengopro_contractor_inquiries inquiries
+       JOIN jengopro_users clients ON clients.id = inquiries.client_id
+       JOIN jengopro_users contractors ON contractors.id = inquiries.contractor_id
+       LEFT JOIN LATERAL (
+         SELECT body, created_at
+         FROM jengopro_contractor_messages
+         WHERE inquiry_id = inquiries.id
+         ORDER BY created_at DESC
+         LIMIT 1
+       ) latest ON TRUE
+       WHERE $1 = 'all' OR inquiries.status = $1
+       ORDER BY inquiries.updated_at DESC
+       LIMIT 200`,
+      [status],
+    )
+
+    const counts = await database.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE status = 'open')::int AS open,
+         COUNT(*) FILTER (WHERE status = 'closed')::int AS closed
+       FROM jengopro_contractor_inquiries`,
+    )
+
+    sendJson(response, 200, {
+      inquiries: result.rows,
+      counts: counts.rows[0],
+    })
+    return
+  }
+
+  const adminInquiryMatch = pathname.match(
+    /^\/api\/admin\/inquiries\/([0-9a-f-]{36})$/i
+  )
+
+  if (adminInquiryMatch && request.method === 'PATCH') {
+    const body = await readJson(request)
+
+    if (!['open', 'closed'].includes(body?.status)) {
+      throw new RequestError(400, 'Choose open or closed as the inquiry status.')
+    }
+
+    const result = await database.query(
+      `UPDATE jengopro_contractor_inquiries
+       SET status = $1, updated_at = NOW()
+       WHERE id = $2
+       RETURNING id, subject, status,
+         updated_at AS "updatedAt"`,
+      [body.status, adminInquiryMatch[1]],
+    )
+
+    if (!result.rows[0]) {
+      throw new RequestError(404, 'Inquiry not found.')
+    }
+
+    await writeAdminAudit(
+      database,
+      user.id,
+      body.status === 'closed' ? 'inquiry.closed' : 'inquiry.reopened',
+      'inquiry',
+      adminInquiryMatch[1],
+    )
+
+    sendJson(response, 200, { inquiry: result.rows[0] })
+    return
+  }
 
   if (pathname === '/api/admin/stories' && request.method === 'GET') {
     const stories = await database.query(
@@ -2001,7 +3454,7 @@ export async function handler(request, response) {
     }
     return
   }
-  if (pathname === '/api/professionals' || pathname === '/api/contractor' || pathname.startsWith('/api/contractor/')) {
+  if (pathname === '/api/professionals' || pathname.startsWith('/api/professionals/') || pathname === '/api/contractor' || pathname.startsWith('/api/contractor/')) {
     try {
       await handleContractorApi(request, response, pathname)
     } catch (error) {
@@ -2070,6 +3523,34 @@ export async function handler(request, response) {
       }
       console.error('Unexpected error while handling a community story request:', error)
       sendJson(response, 500, { error: 'The stories service could not complete your request.' })
+    }
+    return
+  }
+  if (
+    pathname === '/api/projects' ||
+    pathname === '/api/assignments' ||
+    /^\/api\/assignments\/[0-9a-f-]{36}$/i.test(pathname) ||
+    pathname === '/api/admin/jobs' ||
+    /^\/api\/admin\/jobs\/[0-9a-f-]{36}\/cancel$/i.test(pathname)
+  ) {
+    try {
+      await handleProjectsAssignmentsApi(request, response, pathname)
+    } catch (error) {
+      if (error instanceof RequestError) {
+        sendJson(response, error.status, { error: error.message })
+        return
+      }
+      if (isDatabaseUnavailable(error)) {
+        console.error('Projects and assignments database is unavailable:', error.code || error.name)
+        sendJson(response, 503, { error: 'The projects and assignments service is temporarily unavailable.' })
+        return
+      }
+      if (error?.code === '23505') {
+        sendJson(response, 409, { error: 'This project already has an active assignment.' })
+        return
+      }
+      console.error('Unexpected error while handling projects or assignments:', error)
+      sendJson(response, 500, { error: 'The projects and assignments service could not complete your request.' })
     }
     return
   }

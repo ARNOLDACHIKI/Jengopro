@@ -2,10 +2,10 @@
 
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Compass, Hammer, Menu, MessageCircle, Plus, Search, Share2, Users, X } from 'lucide-react'
-import { questions } from '@/lib/community-data'
+import { ArrowRight, ChevronRight, Compass, Hammer, Heart, Menu, MessageCircle, Plus, Repeat2, Search, Share2, Users, X } from 'lucide-react'
 import { IcdboMark } from '@/components/icdbo-mark'
 import { SiteNavigation } from '@/components/site-navigation'
+import { getCurrentUser } from '@/lib/auth'
 
 type Question = {
   id: string
@@ -19,12 +19,60 @@ type Question = {
   views: string
   color: string
   accepted: boolean
+  likes: number
+  reposts: number
+  liked: boolean
+  reposted: boolean
 }
-type Vote = -1 | 0 | 1
 type PostComment = { id: string; author: string; body: string; createdAt: string }
 
-const postStorageKey = 'jengopro-community-posts-v1'
-const interactionStorageKey = 'jengopro-community-interactions-v1'
+type ApiStory = {
+  id: string
+  title: string
+  summary: string
+  body: string
+  category: string
+  status: 'draft' | 'published'
+  author?: string
+  createdAt: string
+  commentCount?: number
+  viewCount?: number
+  likeCount?: number
+  repostCount?: number
+  likedByMe?: boolean
+  repostedByMe?: boolean
+}
+
+function mapApiStory(story: ApiStory): Question {
+  const category = story.category.toLowerCase()
+  let tag = 'MATERIALS'
+
+  if (category.includes('structur')) tag = 'STRUCTURAL'
+  else if (category.includes('cost') || category.includes('budget')) tag = 'COSTS & BUDGETS'
+  else if (category.includes('project') || category.includes('journal')) tag = 'PROJECT JOURNAL'
+
+  const author = story.author?.trim() || 'JengoPro member'
+  const initials = author.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+
+  return {
+    id: story.id,
+    tag,
+    title: story.title,
+    body: story.summary || story.body,
+    author,
+    avatar: initials || 'JM',
+    createdAt: story.createdAt,
+    replies: Number(story.commentCount || 0),
+    views: String(story.viewCount || 0),
+    color: 'lime',
+    accepted: false,
+    likes: Number(story.likeCount || 0),
+    reposts: Number(story.repostCount || 0),
+    liked: Boolean(story.likedByMe),
+    reposted: Boolean(story.repostedByMe),
+  }
+}
+
 const topics = [
   { label: 'All topics', tag: 'All topics' },
   { label: 'Structural & design', tag: 'STRUCTURAL' },
@@ -86,66 +134,180 @@ function RelativeTime({ timestamp }: { timestamp: string }) {
 
 function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
   const replyId = useId()
-  const [vote, setVote] = useState<Vote>(0)
   const [comments, setComments] = useState<PostComment[]>([])
+  const [commentCount, setCommentCount] = useState(post.replies)
+  const [likes, setLikes] = useState(post.likes)
+  const [reposts, setReposts] = useState(post.reposts)
+  const [liked, setLiked] = useState(post.liked)
+  const [reposted, setReposted] = useState(post.reposted)
   const [expanded, setExpanded] = useState(focusPost)
   const [reply, setReply] = useState('')
   const [replyError, setReplyError] = useState('')
   const [shareFeedback, setShareFeedback] = useState('')
-  const [storageFeedback, setStorageFeedback] = useState('')
-  const [storageReady, setStorageReady] = useState(false)
+  const [loadingComments, setLoadingComments] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [interactionLoading, setInteractionLoading] = useState<'like' | 'repost' | null>(null)
+  const [loadedComments, setLoadedComments] = useState(false)
 
   useEffect(() => {
     setExpanded(focusPost)
   }, [focusPost])
 
+  async function readApiResponse(response: Response) {
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      throw new Error(
+        typeof data.error === 'string'
+          ? data.error
+          : typeof data.message === 'string'
+            ? data.message
+            : `Request failed (${response.status}).`
+      )
+    }
+    return data
+  }
+
+  async function requireLogin() {
+    const user = await getCurrentUser()
+    if (user) return true
+
+    const next = `${window.location.pathname}${window.location.search}`
+    window.location.assign(`/login?next=${encodeURIComponent(next)}`)
+    return false
+  }
+
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(interactionStorageKey)
-      if (raw) {
-        const saved = JSON.parse(raw) as unknown
-        if (!isRecord(saved)) throw new Error('Saved interactions are not in the expected format.')
-        const entry = saved[post.id]
-        if (isRecord(entry)) {
-          if (entry.vote === -1 || entry.vote === 0 || entry.vote === 1) setVote(entry.vote)
-          if (Array.isArray(entry.comments)) setComments(entry.comments.filter(isPostComment))
+    if (!expanded || loadedComments || loadingComments) return
+
+    let cancelled = false
+
+    async function loadComments() {
+      setLoadingComments(true)
+      try {
+        const response = await fetch(
+          `/api/stories/${encodeURIComponent(post.id)}/comments`,
+          { credentials: 'include' }
+        )
+        const data = await readApiResponse(response)
+        if (cancelled) return
+
+        const rows = Array.isArray(data.comments) ? data.comments : []
+        const mapped = rows
+          .filter((item: unknown) => {
+            if (!item || typeof item !== 'object') return false
+            const value = item as Record<string, unknown>
+            return typeof value.id === 'string' &&
+              typeof value.body === 'string' &&
+              typeof value.createdAt === 'string'
+          })
+          .map((item: Record<string, unknown>) => ({
+            id: String(item.id),
+            body: String(item.body),
+            createdAt: String(item.createdAt),
+            author: typeof item.author === 'string'
+              ? item.author
+              : 'JengoPro member',
+          }))
+
+        setComments(mapped)
+        setCommentCount(mapped.length)
+        setLoadedComments(true)
+      } catch (error) {
+        if (!cancelled) {
+          setReplyError(error instanceof Error ? error.message : 'Could not load comments.')
         }
+      } finally {
+        if (!cancelled) setLoadingComments(false)
       }
-    } catch {
-      setStorageFeedback('Saved interactions could not be loaded from this browser.')
-    } finally {
-      setStorageReady(true)
     }
-  }, [post.id])
 
-  useEffect(() => {
-    if (!storageReady) return
-    try {
-      const raw = window.localStorage.getItem(interactionStorageKey)
-      const saved = raw ? JSON.parse(raw) as unknown : {}
-      if (!isRecord(saved)) throw new Error('Saved interactions are not in the expected format.')
-      saved[post.id] = { vote, comments }
-      window.localStorage.setItem(interactionStorageKey, JSON.stringify(saved))
-    } catch {
-      setStorageFeedback('Your interaction works this visit, but could not be saved in this browser.')
-    }
-  }, [comments, post.id, storageReady, vote])
+    void loadComments()
+    return () => { cancelled = true }
+  }, [expanded, loadedComments, loadingComments, post.id])
 
-  function addReply(event: FormEvent<HTMLFormElement>) {
+  async function addReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const body = reply.trim()
+
     if (!body) {
       setReplyError('Write a comment before posting.')
       return
     }
-    setComments((current) => [...current, {
-      id: crypto.randomUUID(),
-      author: 'You',
-      body,
-      createdAt: new Date().toISOString(),
-    }])
-    setReply('')
+
+    if (submitting) return
+    setSubmitting(true)
     setReplyError('')
+
+    try {
+      if (!await requireLogin()) return
+
+      const response = await fetch(
+        `/api/stories/${encodeURIComponent(post.id)}/comments`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body }),
+        }
+      )
+      const data = await readApiResponse(response)
+      const item = data.comment
+
+      if (!item || typeof item.id !== 'string' || typeof item.body !== 'string') {
+        throw new Error('The server returned an unexpected comment response.')
+      }
+
+      const newComment: PostComment = {
+        id: item.id,
+        body: item.body,
+        createdAt: item.createdAt || new Date().toISOString(),
+        author: typeof item.author === 'string' ? item.author : 'You',
+      }
+
+      setComments(current => [...current, newComment])
+      setCommentCount(current => current + 1)
+      setReply('')
+      setLoadedComments(true)
+    } catch (error) {
+      setReplyError(error instanceof Error ? error.message : 'Could not post your comment.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function toggleInteraction(kind: 'like' | 'repost') {
+    if (interactionLoading) return
+    setInteractionLoading(kind)
+
+    try {
+      if (!await requireLogin()) return
+
+      const response = await fetch(
+        `/api/stories/${encodeURIComponent(post.id)}/${kind}`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+        }
+      )
+      const data = await readApiResponse(response)
+
+      if (typeof data.active !== 'boolean') {
+        throw new Error('The server returned an unexpected interaction response.')
+      }
+
+      if (kind === 'like') {
+        setLiked(data.active)
+        if (typeof data.likeCount === 'number') setLikes(data.likeCount)
+      } else {
+        setReposted(data.active)
+        if (typeof data.repostCount === 'number') setReposts(data.repostCount)
+      }
+    } catch (error) {
+      setReplyError(error instanceof Error ? error.message : `Could not update ${kind}.`)
+    } finally {
+      setInteractionLoading(null)
+    }
   }
 
   async function sharePost() {
@@ -171,20 +333,30 @@ function FeedPost({ post, focusPost }: { post: Question; focusPost: boolean }) {
     }
   }
 
-  const changeVote = (nextVote: Vote) => setVote((current) => current === nextVote ? 0 : nextVote)
-
   return <article className="feed-post" id={`post-${post.id}`}>
     <div className="post-meta"><span className="post-avatar">{post.avatar}</span><div><strong>j/{post.tag.toLowerCase().replaceAll(' & ', '-').replaceAll(' ', '-')}</strong><span> · <RelativeTime timestamp={post.createdAt}/></span><small>Posted by {post.author}</small></div><Link href="/login?next=%2F%3Fcreate%3D1" className="post-join">Ask a question</Link></div>
     <h2>{post.title}</h2>
     <p className="post-body">{post.body}</p>
     {post.tag === 'PROJECT JOURNAL' && <div className="post-image"><img src="/community-construction-hero.png" alt="An illustrative construction site at sunset"/><span>PROJECT JOURNALS <ArrowRight aria-hidden="true"/></span></div>}
     <div className="post-actions">
-      <div className="vote-control"><button aria-label={`Upvote ${post.title}`} aria-pressed={vote === 1} onClick={() => changeVote(1)}><ArrowUp/></button><span>{vote === 0 ? 'Vote' : vote > 0 ? '+1' : '−1'}</span><button aria-label={`Downvote ${post.title}`} aria-pressed={vote === -1} onClick={() => changeVote(-1)}><ArrowDown/></button></div>
-      <button className="post-action" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls={`comments-${post.id}`} aria-label={`${expanded ? 'Hide' : 'View'} comments for ${post.title}`}><MessageCircle/> {comments.length} {comments.length === 1 ? 'reply' : 'replies'}</button>
-      <button className="post-action" onClick={sharePost}><Share2/> Share community</button>
+      <button className="post-action" type="button" onClick={() => void toggleInteraction('like')} disabled={interactionLoading !== null} aria-pressed={liked} aria-label={`${liked ? 'Unlike' : 'Like'} ${post.title}`}><Heart fill={liked ? 'currentColor' : 'none'}/> {likes} {likes === 1 ? 'Like' : 'Likes'}</button>
+      <button className="post-action" type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls={`comments-${post.id}`} aria-label={`${expanded ? 'Hide' : 'View'} comments for ${post.title}`}><MessageCircle/> {commentCount} {commentCount === 1 ? 'comment' : 'comments'}</button>
+      <button className="post-action" type="button" onClick={() => void toggleInteraction('repost')} disabled={interactionLoading !== null} aria-pressed={reposted}><Repeat2/> {reposts} {reposts === 1 ? 'Repost' : 'Reposts'}</button>
+      <button className="post-action" type="button" onClick={sharePost}><Share2/> Share</button>
     </div>
-    {(shareFeedback || storageFeedback) && <p className="post-feedback" role="status">{shareFeedback || storageFeedback}</p>}
-    {expanded && <section className="post-replies" id={`comments-${post.id}`} aria-label={`Comments on ${post.title}`}><h3>Comments ({comments.length})</h3>{comments.length ? comments.map((item) => <div className="preview-reply" key={item.id}><strong>{item.author} <time dateTime={item.createdAt}>{relativeTime(item.createdAt, Date.now())}</time></strong><span>{item.body}</span></div>) : <p className="post-comments-empty">No comments yet. Start the conversation.</p>}<form onSubmit={addReply}><label className="sr-only" htmlFor={replyId}>Write a comment on {post.title}</label><input id={replyId} value={reply} onChange={(event) => { setReply(event.target.value); setReplyError('') }} placeholder="Add a comment" maxLength={2000} required/><button type="submit">Reply</button></form>{replyError && <p className="post-feedback" role="alert">{replyError}</p>}</section>}
+    {shareFeedback && <p className="post-feedback" role="status">{shareFeedback}</p>}
+    {expanded && <section className="post-replies" id={`comments-${post.id}`} aria-label={`Comments on ${post.title}`}>
+      <h3>Comments ({commentCount})</h3>
+      {loadingComments && <p className="post-comments-empty">Loading comments…</p>}
+      {!loadingComments && comments.length === 0 && <p className="post-comments-empty">No comments yet. Start the conversation.</p>}
+      {comments.map(item => <div className="preview-reply" key={item.id}><strong>{item.author} <time dateTime={item.createdAt}>{relativeTime(item.createdAt, Date.now())}</time></strong><span>{item.body}</span></div>)}
+      <form onSubmit={addReply}>
+        <label className="sr-only" htmlFor={replyId}>Write a comment on {post.title}</label>
+        <input id={replyId} value={reply} onChange={event => { setReply(event.target.value); setReplyError('') }} placeholder="Add a comment" maxLength={2000} required/>
+        <button type="submit" disabled={submitting}>{submitting ? 'Posting…' : 'Reply'}</button>
+      </form>
+      {replyError && <p className="post-feedback" role="alert">{replyError}</p>}
+    </section>}
   </article>
 }
 
@@ -195,6 +367,7 @@ export function CommunityFeed({ initialQuery = '', initialCreate = false, explor
   const [userPosts, setUserPosts] = useState<Question[]>([])
   const [postsLoaded, setPostsLoaded] = useState(false)
   const [storageNotice, setStorageNotice] = useState('')
+  const [authenticated, setAuthenticated] = useState(false)
   const [composerOpen, setComposerOpen] = useState(initialCreate)
   const [draftTitle, setDraftTitle] = useState('')
   const [draftBody, setDraftBody] = useState('')
@@ -203,30 +376,40 @@ export function CommunityFeed({ initialQuery = '', initialCreate = false, explor
   const [focusPost, setFocusPost] = useState('')
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(postStorageKey)
-      if (raw) {
-        const saved = JSON.parse(raw) as unknown
-        if (!Array.isArray(saved)) throw new Error('Saved posts are not in the expected format.')
-        const posts = saved.filter(isQuestion)
-        if (posts.length !== saved.length) setStorageNotice('Some saved posts could not be loaded.')
-        setUserPosts(posts)
-      }
-    } catch {
-      setStorageNotice('Saved posts could not be loaded from this browser.')
-    } finally {
-      setPostsLoaded(true)
-    }
-  }, [])
+    let active = true
 
-  useEffect(() => {
-    if (!postsLoaded) return
-    try {
-      window.localStorage.setItem(postStorageKey, JSON.stringify(userPosts))
-    } catch {
-      setStorageNotice('Your post is visible this visit, but could not be saved in this browser.')
+    async function loadFeed() {
+      try {
+        const [response, user] = await Promise.all([
+          fetch('/api/stories', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+          }),
+          getCurrentUser(),
+        ])
+
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}))
+          throw new Error(data.error || 'The community feed could not be loaded.')
+        }
+
+        const data = await response.json()
+        if (!active) return
+
+        setUserPosts(Array.isArray(data.stories) ? data.stories.map(mapApiStory) : [])
+        setAuthenticated(Boolean(user))
+      } catch (error) {
+        if (active) {
+          setStorageNotice(error instanceof Error ? error.message : 'Unable to load community discussions.')
+        }
+      } finally {
+        if (active) setPostsLoaded(true)
+      }
     }
-  }, [postsLoaded, userPosts])
+
+    loadFeed()
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     const requestedPost = new URLSearchParams(window.location.search).get('post')
@@ -241,11 +424,7 @@ export function CommunityFeed({ initialQuery = '', initialCreate = false, explor
     return () => window.cancelAnimationFrame(frame)
   }, [focusPost, userPosts])
 
-  const feedQuestions = useMemo(() => questions.map(({ ageMinutes, ...post }) => ({
-    ...post,
-    createdAt: new Date(seededAt - ageMinutes * 60_000).toISOString(),
-  })), [seededAt])
-  const allPosts = useMemo(() => [...userPosts, ...feedQuestions], [feedQuestions, userPosts])
+  const allPosts = useMemo(() => userPosts, [userPosts])
   const visible = useMemo(() => allPosts
     .filter((post) => (topic === 'All topics' || post.tag === topic)
       && `${post.title} ${post.body} ${post.tag} ${post.author}`.toLowerCase().includes(query.trim().toLowerCase()))
@@ -253,50 +432,78 @@ export function CommunityFeed({ initialQuery = '', initialCreate = false, explor
 
   const chooseTopic = (tag: string) => { setTopic(tag); setMenuOpen(false) }
 
-  function createPost(event: FormEvent<HTMLFormElement>) {
+  async function createPost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const title = draftTitle.trim()
     const body = draftBody.trim()
+
     if (title.length < 8) {
       setComposerError('Use at least 8 characters for the title.')
       return
     }
-    if (body.length < 10) {
-      setComposerError('Add at least 10 characters of detail.')
+    if (body.length < 30) {
+      setComposerError('Add at least 30 characters of detail.')
       return
     }
-    const post: Question = {
-      id: crypto.randomUUID(),
-      tag: draftTopic,
-      title,
-      body,
-      author: 'You',
-      avatar: 'YO',
-      createdAt: new Date().toISOString(),
-      replies: 0,
-      views: '0',
-      color: 'lime',
-      accepted: false,
-    }
-    setUserPosts((current) => [post, ...current])
-    setTopic('All topics')
-    setQuery('')
-    setFocusPost(post.id)
-    setComposerOpen(false)
-    setDraftTitle('')
-    setDraftBody('')
+
     setComposerError('')
+
+    try {
+      const user = await getCurrentUser()
+      if (!user) {
+        window.location.assign('/login?next=%2F%3Fcreate%3D1')
+        return
+      }
+
+      const categoryMap: Record<string, string> = {
+        'STRUCTURAL': 'Structural & design',
+        'COSTS & BUDGETS': 'Costs & budgets',
+        'MATERIALS': 'Materials',
+        'PROJECT JOURNAL': 'Project journals',
+      }
+
+      const response = await fetch('/api/stories', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          summary: body.slice(0, 260),
+          body,
+          category: categoryMap[draftTopic] || 'Materials',
+          status: 'published',
+        }),
+      })
+
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data.error || 'Your discussion could not be published.')
+      }
+
+      const created = mapApiStory(data.story as ApiStory)
+      setUserPosts((current) => [created, ...current])
+      setAuthenticated(true)
+      setTopic('All topics')
+      setQuery('')
+      setFocusPost(created.id)
+      setComposerOpen(false)
+      setDraftTitle('')
+      setDraftBody('')
+      setStorageNotice('')
+    } catch (error) {
+      setComposerError(error instanceof Error ? error.message : 'Unable to publish your discussion.')
+    }
   }
 
   return <main className="community-app font-sans">
-    <header className="feed-header"><button className="feed-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}>{menuOpen ? <X/> : <Menu/>}</button><Link className="feed-brand" href="/" aria-label="Jengopro home"><span className="feed-brand-icon"><Hammer/></span><IcdboMark/><span>jengo<span>pro</span></span></Link><label className="feed-search"><Search/><span className="sr-only">Search community discussions</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Jengopro"/></label><div className="feed-header-actions"><Link className="feed-login" href="/login">Log in</Link><Link className="feed-signup" href="/login">Get started</Link></div></header>
+    <header className="feed-header"><button className="feed-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen}>{menuOpen ? <X/> : <Menu/>}</button><Link className="feed-brand" href="/" aria-label="Jengopro home"><span className="feed-brand-icon"><Hammer/></span><IcdboMark/><span>jengo<span>pro</span></span></Link><label className="feed-search"><Search/><span className="sr-only">Search community discussions</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search Jengopro"/></label><div className="feed-header-actions">{authenticated ? <><Link className="feed-login" href="/stories">My stories</Link><Link className="feed-signup" href="/dashboard">Dashboard</Link></> : <><Link className="feed-login" href="/login">Log in</Link><Link className="feed-signup" href="/login">Get started</Link></>}</div></header>
     <div className="feed-layout">
-      <SiteNavigation open={menuOpen}/>
+      <SiteNavigation open={menuOpen} onCreatePost={() => { setComposerOpen(true); setMenuOpen(false) }}/>
       <section className="feed-main" aria-label={explore ? 'Explore discussions' : 'Home feed'}><div className="feed-intro"><div><span className="feed-kicker">{explore ? 'EXPLORE JENGOPRO' : 'HOME'}</span><h1>{explore ? 'Explore discussions.' : 'Good builds start here.'}</h1><p>Ask questions, share your journey, and learn from the people building with you.</p></div><button className="feed-create" type="button" onClick={() => setComposerOpen((open) => !open)} aria-expanded={composerOpen}><Plus/> <span>Create post</span></button></div>
         <div className="feed-tabs"><button className={topic === 'All topics' ? 'current' : ''} onClick={() => chooseTopic('All topics')}>For you</button><button className={topic === 'PROJECT JOURNAL' ? 'current' : ''} onClick={() => chooseTopic('PROJECT JOURNAL')}>Project journals</button><button className={topic === 'COSTS & BUDGETS' ? 'current' : ''} onClick={() => chooseTopic('COSTS & BUDGETS')}>Costs & budgets</button><span>{explore ? 'EXPLORE FEED' : 'HOME FEED'}</span></div>
-        <div className="feed-context"><span>{topic === 'All topics' ? 'Latest discussions' : topics.find((item) => item.tag === topic)?.label}</span><span>Example feed · your activity is saved on this browser only</span></div>
-        {storageNotice && <p className="feed-storage-notice" role="status">{storageNotice}</p>}
-        {composerOpen && <form className="feed-composer" onSubmit={createPost}><div className="composer-heading"><strong>Start a discussion</strong><button type="button" onClick={() => setComposerOpen(false)} aria-label="Close post composer"><X/></button></div><div className="feed-composer-fields"><label>Title<input value={draftTitle} onChange={(event) => { setDraftTitle(event.target.value); setComposerError('') }} minLength={8} maxLength={140} placeholder="What would you like to discuss?" required/></label><label>Topic<select value={draftTopic} onChange={(event) => setDraftTopic(event.target.value)}>{topics.slice(1).map((item) => <option key={item.tag} value={item.tag}>{item.label}</option>)}</select></label></div><label>Details<textarea value={draftBody} onChange={(event) => { setDraftBody(event.target.value); setComposerError('') }} minLength={10} maxLength={2000} rows={4} placeholder="Add context so the community can help." required/></label>{composerError && <p className="post-feedback" role="alert">{composerError}</p>}<div className="composer-bottom"><small>Saved on this browser only.</small><button type="submit">Post discussion</button></div></form>}
+        <div className="feed-context"><span>{topic === 'All topics' ? 'Latest discussions' : topics.find((item) => item.tag === topic)?.label}</span><span>{postsLoaded ? 'Published community stories' : 'Loading community stories…'}</span></div>
+        {storageNotice && <p className="feed-storage-notice" role="status">{storageNotice}</p>}{!postsLoaded && <p className="feed-storage-notice" role="status">Loading published discussions…</p>}
+        {composerOpen && <form className="feed-composer" onSubmit={createPost}><div className="composer-heading"><strong>Start a discussion</strong><button type="button" onClick={() => setComposerOpen(false)} aria-label="Close post composer"><X/></button></div><div className="feed-composer-fields"><label>Title<input value={draftTitle} onChange={(event) => { setDraftTitle(event.target.value); setComposerError('') }} minLength={8} maxLength={140} placeholder="What would you like to discuss?" required/></label><label>Topic<select value={draftTopic} onChange={(event) => setDraftTopic(event.target.value)}>{topics.slice(1).map((item) => <option key={item.tag} value={item.tag}>{item.label}</option>)}</select></label></div><label>Details<textarea value={draftBody} onChange={(event) => { setDraftBody(event.target.value); setComposerError('') }} minLength={30} maxLength={6000} rows={4} placeholder="Add context so the community can help." required/></label>{composerError && <p className="post-feedback" role="alert">{composerError}</p>}<div className="composer-bottom"><small>Published discussions are stored in your JengoPro account.</small><button type="submit">Post discussion</button></div></form>}
         <div aria-live="polite">{visible.length ? visible.map((post) => <FeedPost key={post.id} post={post} focusPost={focusPost === post.id}/>) : <div className="feed-empty"><Search/><h2>No discussions found</h2><p>Try another search or explore all topics.</p><button onClick={() => { setTopic('All topics'); setQuery('') }}>Clear filters</button></div>}</div>
       </section>
       <aside className="feed-right" aria-label="Community information"><div className="join-card"><div className="join-icon"><Users/></div><span className="side-label">WELCOME TO JENGOPRO</span><h2>A better way to build, together.</h2><p>From first questions to final finishes, there is a place for you here.</p><Link href="/login">Join the community <ArrowRight/></Link><small>Already part of Jengopro? <Link href="/login">Log in</Link></small></div><div className="popular-card"><div className="right-heading"><span>POPULAR TOPICS</span><Compass/></div>{topics.slice(1).map((item, index) => <button key={item.tag} onClick={() => chooseTopic(item.tag)}><span className="popular-number">0{index + 1}</span><span className="topic-icon">{item.label.charAt(0)}</span><span><strong>{item.label}</strong><small>Explore discussions</small></span><ChevronRight/></button>)}<button className="see-all" onClick={() => chooseTopic('All topics')}>See all topics <ArrowRight/></button></div><div className="right-footer"><Link href="/explore">Explore</Link><Link href="/resources">Resources</Link><Link href="/events">Events</Link><Link href="/pricing">Pricing</Link><span>Jengopro · Built for better builds.</span></div></aside>
