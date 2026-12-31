@@ -1,3 +1,5 @@
-import { redirect } from 'next/navigation'
+import { DashboardRouter } from '@/components/dashboard-router'
 
-export default function Page() { redirect('/') }
+export default function Page() {
+  return <DashboardRouter />
+}
